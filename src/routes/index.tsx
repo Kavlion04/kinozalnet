@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useSuspenseQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { SearchAutosuggest } from "@/components/SearchAutosuggest";
 import { AppSelect } from "@/components/AppSelect";
 import { EmptyState } from "@/components/EmptyState";
 import { useFavorites } from "@/lib/favorites";
+import { HeroSkeleton, MovieGridSkeleton, MovieRowSkeleton } from "@/components/Skeletons";
 import {
   listMovies,
   listGenres,
@@ -84,8 +85,10 @@ export const Route = createFileRoute("/")({
 function Home() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/" });
-  const { data: movies, refetch } = useSuspenseQuery(moviesQO(search));
-  const { data: genres } = useSuspenseQuery(genresQO);
+  const { data: moviesData, refetch, isPending } = useQuery(moviesQO(search));
+  const { data: genresData } = useQuery(genresQO);
+  const movies = moviesData ?? [];
+  const genres = genresData ?? [];
 
   const years = Array.from({ length: 30 }, (_, i) => new Date().getFullYear() - i);
   const filtering = !!(search.q || search.genre || search.type || search.year);
