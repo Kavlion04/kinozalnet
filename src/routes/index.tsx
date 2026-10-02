@@ -103,7 +103,8 @@ function Home() {
     <div className="min-h-screen bg-background">
       <Navbar />
 
-      <HeroCarousel movies={heroPool} />
+      {isPending ? <HeroSkeleton /> : <HeroCarousel movies={heroPool} />}
+
 
 
       <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -148,7 +149,13 @@ function Home() {
         </div>
       </section>
 
-      {filtering ? (
+      {isPending ? (
+        <div className="pb-16">
+          <MovieRowSkeleton />
+          <MovieRowSkeleton />
+          <MovieRowSkeleton />
+        </div>
+      ) : filtering ? (
         <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-2xl">Natijalar</h2>
