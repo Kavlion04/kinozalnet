@@ -115,7 +115,7 @@ function SearchPage() {
         </div>
 
         <p className="mb-4 text-sm text-muted-foreground">
-          {isFetching ? "Qidirilmoqda..." : `${results.length} ta natija`}
+          {isPending ? "Qidirilmoqda..." : `${results.length} ta natija`}
         </p>
 
           {isPending ? (
