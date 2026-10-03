@@ -196,6 +196,7 @@ export function VideoPlayer({
         poster={poster ?? undefined}
         playsInline
         preload="metadata"
+        controlsList="nodownload"
         className="aspect-video w-full bg-black"
         onClick={toggle}
         onPlay={() => setPlaying(true)}

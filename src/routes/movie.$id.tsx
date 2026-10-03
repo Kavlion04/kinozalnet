@@ -88,6 +88,7 @@ function MoviePage() {
           <div className="absolute inset-x-0 top-0 h-[60vh] overflow-hidden">
             <SafeImage
               src={movie.backdrop_url}
+              kind="backdrop"
               alt=""
               showIcon={false}
               loading="eager"

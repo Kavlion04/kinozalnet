@@ -27,10 +27,11 @@ export function HeroCarousel({ movies }: { movies: MovieDTO[] }) {
         <SafeImage
           key={m.id}
           src={m.backdrop_url ?? m.poster_url}
+          kind={m.backdrop_url ? "backdrop" : "poster"}
           alt=""
           loading="eager"
           showIcon={false}
-          className="h-full w-full object-cover opacity-40 transition-opacity duration-700"
+          className="h-full w-full object-cover opacity-60"
         />
 
         <div className="absolute inset-0" style={{ background: "var(--gradient-hero)" }} />
