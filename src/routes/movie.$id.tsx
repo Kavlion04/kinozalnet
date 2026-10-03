@@ -45,6 +45,22 @@ export const Route = createFileRoute("/movie/$id")({
             ]
           : []),
       ],
+      links: [{ rel: "canonical", href: `https://kinozalnet.lovable.app/movie/${m.id}` }],
+      scripts: [
+        {
+          type: "application/ld+json",
+          children: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "Movie",
+            name: m.title,
+            description: m.description ?? undefined,
+            image: m.poster_url ?? undefined,
+            dateCreated: m.year ? String(m.year) : undefined,
+            genre: m.genre,
+            url: `https://kinozalnet.lovable.app/movie/${m.id}`,
+          }),
+        },
+      ],
     };
   },
   component: MoviePage,
