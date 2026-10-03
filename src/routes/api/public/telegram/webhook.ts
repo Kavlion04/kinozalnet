@@ -32,7 +32,19 @@ function publicClient() {
 
 type InlineKeyboard = { text: string; url?: string; callback_data?: string }[][];
 
-async function sendMessage(chatId: number, text: string, keyboard?: InlineKeyboard) {
+/** Sayt havolalarini Telegram ichida ochiladigan Mini App tugmalariga aylantiradi. */
+function toWebApp(keyboard: any[][]): any[][] {
+  return keyboard.map((row) =>
+    row.map((b) =>
+      b?.url && String(b.url).startsWith(SITE_URL)
+        ? { text: b.text, web_app: { url: b.url } }
+        : b,
+    ),
+  );
+}
+
+async function sendMessage(chatId: number, text: string, rawKeyboard?: InlineKeyboard) {
+  const keyboard = rawKeyboard ? toWebApp(rawKeyboard) : undefined;
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const tgKey = process.env["TELEGRAM_API_KEY"];
   if (!lovableKey || !tgKey) throw new Error("Telegram credentials are not configured");
@@ -57,7 +69,13 @@ async function sendMessage(chatId: number, text: string, keyboard?: InlineKeyboa
   }
 }
 
-async function tg(method: string, payload: unknown) {
+async function tg(method: string, payload: any) {
+  if (method === "editMessageText" && payload?.reply_markup?.inline_keyboard) {
+    payload = {
+      ...payload,
+      reply_markup: { inline_keyboard: toWebApp(payload.reply_markup.inline_keyboard) },
+    };
+  }
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const tgKey = process.env["TELEGRAM_API_KEY"];
   if (!lovableKey || !tgKey) throw new Error("Telegram credentials are not configured");

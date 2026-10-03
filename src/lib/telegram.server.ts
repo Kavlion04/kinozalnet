@@ -47,7 +47,9 @@ export async function notifyNewMovie(movie: {
       text,
       parse_mode: "HTML",
       reply_markup: {
-        inline_keyboard: [[{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/movie/${movie.id}` }]],
+        inline_keyboard: [
+          [{ text: "▶️ Tomosha qilish", web_app: { url: `${SITE_URL}/movie/${movie.id}` } }],
+        ],
       },
     });
     if (ok) sent++;
