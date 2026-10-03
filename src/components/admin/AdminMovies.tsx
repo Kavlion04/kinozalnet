@@ -85,6 +85,7 @@ function UploadZone({
   field: fieldProps,
   value,
   busy,
+  progress,
   onFile,
 }: {
   kind: "video" | "subtitles";
@@ -98,6 +99,7 @@ function UploadZone({
   };
   value: string;
   busy: boolean;
+  progress?: number;
   onFile: (f: File) => void;
 }) {
   const [drag, setDrag] = useState(false);
@@ -125,8 +127,13 @@ function UploadZone({
       >
         <Upload className={`h-5 w-5 ${drag ? "text-primary" : "text-muted-foreground"}`} />
         <span className="font-medium">
-          {busy ? "Yuklanmoqda..." : "Faylni shu yerga tashlang yoki bosing"}
+          {busy ? `Yuklanmoqda... ${progress != null ? progress + "%" : ""}` : "Faylni shu yerga tashlang yoki bosing"}
         </span>
+        {busy && progress != null && (
+          <span className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+            <span className="block h-full bg-primary transition-all" style={{ width: `${progress}%` }} />
+          </span>
+        )}
         <input
           type="file"
           accept={accept}
@@ -155,6 +162,7 @@ export function AdminMovies() {
   const [form, setForm] = useState<FormState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
   const [q, setQ] = useState("");
 
   const { data: movies = [] } = useQuery({
@@ -335,6 +343,7 @@ export function AdminMovies() {
               field={field("video_url")}
               value={form.video_url}
               busy={busy === "video"}
+              progress={progress}
               onFile={(f) => void upload(f, "video")}
             />
             <UploadZone
