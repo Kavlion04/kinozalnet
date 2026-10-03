@@ -85,6 +85,7 @@ function UploadZone({
   field: fieldProps,
   value,
   busy,
+  progress,
   onFile,
 }: {
   kind: "video" | "subtitles";
@@ -98,6 +99,7 @@ function UploadZone({
   };
   value: string;
   busy: boolean;
+  progress?: number;
   onFile: (f: File) => void;
 }) {
   const [drag, setDrag] = useState(false);
@@ -125,8 +127,13 @@ function UploadZone({
       >
         <Upload className={`h-5 w-5 ${drag ? "text-primary" : "text-muted-foreground"}`} />
         <span className="font-medium">
-          {busy ? "Yuklanmoqda..." : "Faylni shu yerga tashlang yoki bosing"}
+          {busy ? `Yuklanmoqda... ${progress != null ? progress + "%" : ""}` : "Faylni shu yerga tashlang yoki bosing"}
         </span>
+        {busy && progress != null && (
+          <span className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+            <span className="block h-full bg-primary transition-all" style={{ width: `${progress}%` }} />
+          </span>
+        )}
         <input
           type="file"
           accept={accept}
@@ -155,6 +162,7 @@ export function AdminMovies() {
   const [form, setForm] = useState<FormState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
   const [q, setQ] = useState("");
 
   const { data: movies = [] } = useQuery({
@@ -199,18 +207,49 @@ export function AdminMovies() {
 
   const upload = async (file: File, kind: "video" | "subtitles") => {
     setBusy(kind);
+    setProgress(0);
     setError(null);
     const safe = file.name.replace(/[^\w.-]+/g, "_");
     const path = `${kind}/${Date.now()}-${safe}`;
-    const { error: upErr } = await supabase.storage.from("media").upload(path, file, {
-      upsert: false,
-      contentType: file.type || undefined,
-    });
-    setBusy(null);
-    if (upErr) {
-      setError(upErr.message);
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess.session?.access_token;
+    const { Upload: TusUpload } = await import("tus-js-client");
+    const projectUrl = import.meta.env.VITE_SUPABASE_URL as string;
+    const ref = new URL(projectUrl).hostname.split(".")[0];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const up = new TusUpload(file, {
+          endpoint: `https://${ref}.storage.supabase.co/storage/v1/upload/resumable`,
+          retryDelays: [0, 2000, 5000, 10000, 20000],
+          headers: {
+            authorization: `Bearer ${token}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
+            "x-upsert": "false",
+          },
+          uploadDataDuringCreation: true,
+          removeFingerprintOnSuccess: true,
+          chunkSize: 6 * 1024 * 1024,
+          metadata: {
+            bucketName: "media",
+            objectName: path,
+            contentType: file.type || "application/octet-stream",
+            cacheControl: "3600",
+          },
+          onError: reject,
+          onProgress: (sent, total) => setProgress(Math.round((sent / total) * 100)),
+          onSuccess: () => resolve(),
+        });
+        void up.findPreviousUploads().then((prev) => {
+          if (prev.length) up.resumeFromPreviousUpload(prev[0]);
+          up.start();
+        });
+      });
+    } catch (e) {
+      setBusy(null);
+      setError((e as Error).message);
       return;
     }
+    setBusy(null);
     setForm((f) => (f ? { ...f, [kind === "video" ? "video_url" : "subtitles_url"]: path } : f));
   };
 
@@ -304,6 +343,7 @@ export function AdminMovies() {
               field={field("video_url")}
               value={form.video_url}
               busy={busy === "video"}
+              progress={progress}
               onFile={(f) => void upload(f, "video")}
             />
             <UploadZone

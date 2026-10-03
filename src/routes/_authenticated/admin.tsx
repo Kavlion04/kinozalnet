@@ -142,9 +142,9 @@ function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen overflow-x-hidden bg-background">
       <Navbar />
-      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-5xl min-w-0 px-4 py-10 sm:px-6">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="grid h-11 w-11 place-items-center rounded-xl bg-primary/15 text-primary">
@@ -163,7 +163,7 @@ function AdminPage() {
           </button>
         </div>
 
-        <div className="mb-6 flex gap-2 border-b border-border pb-2">
+        <div className="mb-6 -mx-4 flex gap-2 overflow-x-auto border-b border-border px-4 pb-2 [scrollbar-width:none]">
           {(
             [
               ["stats", "Statistika"],
@@ -176,7 +176,7 @@ function AdminPage() {
             <button
               key={k}
               onClick={() => setSection(k)}
-              className={`rounded-lg px-3 py-2 text-sm font-medium ${
+              className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${
                 section === k
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-secondary"
