@@ -199,18 +199,49 @@ export function AdminMovies() {
 
   const upload = async (file: File, kind: "video" | "subtitles") => {
     setBusy(kind);
+    setProgress(0);
     setError(null);
     const safe = file.name.replace(/[^\w.-]+/g, "_");
     const path = `${kind}/${Date.now()}-${safe}`;
-    const { error: upErr } = await supabase.storage.from("media").upload(path, file, {
-      upsert: false,
-      contentType: file.type || undefined,
-    });
-    setBusy(null);
-    if (upErr) {
-      setError(upErr.message);
+    const { data: sess } = await supabase.auth.getSession();
+    const token = sess.session?.access_token;
+    const { Upload: TusUpload } = await import("tus-js-client");
+    const projectUrl = import.meta.env.VITE_SUPABASE_URL as string;
+    const ref = new URL(projectUrl).hostname.split(".")[0];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const up = new TusUpload(file, {
+          endpoint: `https://${ref}.storage.supabase.co/storage/v1/upload/resumable`,
+          retryDelays: [0, 2000, 5000, 10000, 20000],
+          headers: {
+            authorization: `Bearer ${token}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
+            "x-upsert": "false",
+          },
+          uploadDataDuringCreation: true,
+          removeFingerprintOnSuccess: true,
+          chunkSize: 6 * 1024 * 1024,
+          metadata: {
+            bucketName: "media",
+            objectName: path,
+            contentType: file.type || "application/octet-stream",
+            cacheControl: "3600",
+          },
+          onError: reject,
+          onProgress: (sent, total) => setProgress(Math.round((sent / total) * 100)),
+          onSuccess: () => resolve(),
+        });
+        void up.findPreviousUploads().then((prev) => {
+          if (prev.length) up.resumeFromPreviousUpload(prev[0]);
+          up.start();
+        });
+      });
+    } catch (e) {
+      setBusy(null);
+      setError((e as Error).message);
       return;
     }
+    setBusy(null);
     setForm((f) => (f ? { ...f, [kind === "video" ? "video_url" : "subtitles_url"]: path } : f));
   };
 
