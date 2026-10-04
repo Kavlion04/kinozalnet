@@ -88,7 +88,7 @@ function UploadZone({
   progress,
   onFile,
 }: {
-  kind: "video" | "subtitles";
+  kind?: "video" | "subtitles" | "image";
   label: string;
   accept: string;
   placeholder: string;
