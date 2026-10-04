@@ -343,8 +343,8 @@ export function AdminMovies() {
             </select>
             <input placeholder="Janrlar (vergul bilan)" {...field("genre")} />
             <input placeholder="Aktyorlar (vergul bilan)" {...field("cast_list")} />
-            <input placeholder="Poster URL" {...field("poster_url")} />
-            <input placeholder="Backdrop URL" {...field("backdrop_url")} />
+            <input placeholder="Poster havolasi yoki yuklangan fayl" {...field("poster_url")} />
+            <input placeholder="Backdrop havolasi yoki yuklangan fayl" {...field("backdrop_url")} />
             <input placeholder="YouTube treyler ID" {...field("trailer_youtube_id")} />
             <input placeholder="YouTube to'liq ID" {...field("full_youtube_id")} />
             <input type="number" step="0.1" placeholder="Reyting 0-10" {...field("rating")} />
