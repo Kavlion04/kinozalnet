@@ -377,6 +377,27 @@ export function AdminMovies() {
             />
           </div>
 
+          <div className="grid gap-3 sm:grid-cols-2">
+            <UploadZone
+              label="Poster (fayl yuklash yoki havola)"
+              accept="image/*"
+              placeholder="poster/... yoki https://..."
+              field={field("poster_url")}
+              value={form.poster_url}
+              busy={busy === "poster"}
+              onFile={(f) => void upload(f, "poster")}
+            />
+            <UploadZone
+              label="Backdrop (fayl yuklash yoki havola)"
+              accept="image/*"
+              placeholder="backdrop/... yoki https://..."
+              field={field("backdrop_url")}
+              value={form.backdrop_url}
+              busy={busy === "backdrop"}
+              onFile={(f) => void upload(f, "backdrop")}
+            />
+          </div>
+
           {error && (
             <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {error}
