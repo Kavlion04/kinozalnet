@@ -187,11 +187,15 @@ async function sendMovie(chatId: number, id: string) {
     }
     if (url) {
       await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
+      // 1-urinish: Telegram videoni o'zi yuklab oladi (~20MB gacha)
       const ok = await tgCallOk("sendVideo", {
         chat_id: chatId, video: url, caption, parse_mode: "HTML",
         supports_streaming: true, reply_markup: kb,
       });
       if (ok) return;
+      // 2-urinish: faylni o'zimiz yuklab, Telegram'ga ko'chirib yuboramiz (~50MB gacha)
+      const okFile = await sendVideoFile(chatId, url, caption, kb);
+      if (okFile) return;
       await sendMessage(chatId, `${caption}\n\n⚠️ Video juda katta, Telegram'ga sig'madi — saytda tomosha qiling.`, [[{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/movie/${m.id}` }]]);
       return;
     }
@@ -205,13 +209,60 @@ async function sendMovie(chatId: number, id: string) {
     return;
   }
   if (m.poster_url) {
-    const ok = await tgCallOk("sendPhoto", {
-      chat_id: chatId, photo: m.poster_url, caption: `${caption}\n\n📭 Videosi hali qo'shilmagan.`,
-      parse_mode: "HTML", reply_markup: kb,
-    });
+    let poster = String(m.poster_url).trim();
+    if (!/^https?:\/\//i.test(poster)) {
+      const { data: signed } = await supabaseAdmin.storage
+        .from("posters")
+        .createSignedUrl(poster.replace(/^posters\/+/, ""), 60 * 60 * 6);
+      poster = signed?.signedUrl ?? "";
+    }
+    const ok = poster
+      ? await tgCallOk("sendPhoto", {
+          chat_id: chatId, photo: poster, caption: `${caption}\n\n📭 Videosi hali qo'shilmagan.`,
+          parse_mode: "HTML", reply_markup: kb,
+        })
+      : false;
     if (ok) return;
   }
   await sendMessage(chatId, `${caption}\n\n📭 Videosi hali qo'shilmagan.`);
+}
+
+/**
+ * Videoni yuklab olib, Telegram'ga fayl sifatida yuboradi (ko'chirib yuklash).
+ * Telegram Bot API ko'chirib yuklashda ~50MB gacha qabul qiladi.
+ */
+async function sendVideoFile(chatId: number, url: string, caption: string, kb: any) {
+  try {
+    const head = await fetch(url, { method: "HEAD" });
+    const len = Number(head.headers.get("content-length") ?? "0");
+    if (len > 45 * 1024 * 1024) return false;
+    const res = await fetch(url);
+    if (!res.ok || !res.body) return false;
+    const blob = await res.blob();
+    if (blob.size > 45 * 1024 * 1024) return false;
+    const form = new FormData();
+    form.append("chat_id", String(chatId));
+    form.append("caption", caption.replace(/<[^>]+>/g, ""));
+    form.append("supports_streaming", "true");
+    form.append("reply_markup", JSON.stringify(kb));
+    form.append("video", blob, "video.mp4");
+    const gres = await fetch("https://connector-gateway.lovable.dev/telegram/sendVideo", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env["LOVABLE_API_KEY"]}`,
+        "X-Connection-Api-Key": process.env["TELEGRAM_API_KEY"]!,
+      },
+      body: form,
+    });
+    if (!gres.ok) {
+      console.error(`Telegram sendVideo(file) failed [${gres.status}]: ${await gres.text()}`);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error("sendVideoFile failed", e);
+    return false;
+  }
 }
 
 async function tgCallOk(method: string, payload: any) {

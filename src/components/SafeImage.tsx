@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Film } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 
 /** Upgrade TMDB thumbnails to a sharp size suited for where they're shown. */
 function sharpen(url: string, kind: "poster" | "backdrop") {
@@ -10,6 +11,19 @@ function sharpen(url: string, kind: "poster" | "backdrop") {
     return { src: `${base}w1280${path}`, srcSet: `${base}w780${path} 780w, ${base}w1280${path} 1280w, ${base}original${path} 1920w` };
   }
   return { src: `${base}w500${path}`, srcSet: `${base}w342${path} 342w, ${base}w500${path} 500w, ${base}w780${path} 780w` };
+}
+
+/** Imzolangan havolalar keshi (yo'l -> {url, muddati}). */
+const signedCache = new Map<string, { url: string; exp: number }>();
+
+async function signPoster(path: string): Promise<string | null> {
+  const key = path.replace(/^\/+/, "");
+  const hit = signedCache.get(key);
+  if (hit && hit.exp > Date.now() + 60_000) return hit.url;
+  const { data } = await supabase.storage.from("posters").createSignedUrl(key, 60 * 60);
+  const url = data?.signedUrl ?? null;
+  if (url) signedCache.set(key, { url, exp: Date.now() + 55 * 60_000 });
+  return url;
 }
 
 export function SafeImage({
@@ -35,13 +49,29 @@ export function SafeImage({
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [resolved, setResolved] = useState<string | null>(null);
+
+  const raw = typeof src === "string" ? src.trim() : "";
+  const isHttp = /^https?:\/\//i.test(raw);
+  // "posters/..." yoki oddiy yo'l — storage'dan imzolangan havola olinadi
+  const storagePath = !isHttp && raw ? raw.replace(/^posters\/+/, "") : null;
 
   useEffect(() => {
     setFailed(false);
     setLoaded(false);
-  }, [src]);
+    setResolved(null);
+    if (!storagePath) return;
+    let alive = true;
+    void signPoster(storagePath).then((url) => {
+      if (alive) setResolved(url);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [storagePath]);
 
-  const usable = typeof src === "string" && /^https?:\/\//i.test(src.trim()) && !failed;
+  const finalSrc = isHttp ? raw : resolved;
+  const usable = Boolean(finalSrc) && !failed;
 
   if (!usable) {
     return (
@@ -56,7 +86,7 @@ export function SafeImage({
     );
   }
 
-  const { src: s, srcSet } = sharpen(src!.trim(), kind);
+  const { src: s, srcSet } = sharpen(finalSrc!, kind);
   return (
     <img
       src={s}

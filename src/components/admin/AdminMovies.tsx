@@ -88,7 +88,7 @@ function UploadZone({
   progress,
   onFile,
 }: {
-  kind: "video" | "subtitles";
+  kind?: "video" | "subtitles" | "image";
   label: string;
   accept: string;
   placeholder: string;
@@ -205,10 +205,29 @@ export function AdminMovies() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["movies"] }),
   });
 
-  const upload = async (file: File, kind: "video" | "subtitles") => {
+  const upload = async (file: File, kind: "video" | "subtitles" | "poster" | "backdrop") => {
     setBusy(kind);
     setProgress(0);
     setError(null);
+
+    // Rasmlar kichik — posters bucket'ga oddiy yuklanadi, yo'l saqlanadi
+    if (kind === "poster" || kind === "backdrop") {
+      const safe = file.name.replace(/[^\w.-]+/g, "_");
+      const path = `${kind}/${Date.now()}-${safe}`;
+      const { error: upErr } = await supabase.storage
+        .from("posters")
+        .upload(path, file, { contentType: file.type || "image/jpeg", upsert: true });
+      if (upErr) {
+        setBusy(null);
+        setError(upErr.message);
+        return;
+      }
+      setBusy(null);
+      setForm((f) => (f ? { ...f, [kind === "poster" ? "poster_url" : "backdrop_url"]: path } : f));
+      return;
+    }
+
+    const fieldKey = kind === "video" ? "video_url" : "subtitles_url";
     const safe = file.name.replace(/[^\w.-]+/g, "_");
     const path = `${kind}/${Date.now()}-${safe}`;
     const { data: sess } = await supabase.auth.getSession();
@@ -250,7 +269,7 @@ export function AdminMovies() {
       return;
     }
     setBusy(null);
-    setForm((f) => (f ? { ...f, [kind === "video" ? "video_url" : "subtitles_url"]: path } : f));
+    setForm((f) => (f ? { ...f, [fieldKey]: path } : f));
   };
 
   const field = (k: keyof FormState) => ({
@@ -324,8 +343,8 @@ export function AdminMovies() {
             </select>
             <input placeholder="Janrlar (vergul bilan)" {...field("genre")} />
             <input placeholder="Aktyorlar (vergul bilan)" {...field("cast_list")} />
-            <input placeholder="Poster URL" {...field("poster_url")} />
-            <input placeholder="Backdrop URL" {...field("backdrop_url")} />
+            <input placeholder="Poster havolasi yoki yuklangan fayl" {...field("poster_url")} />
+            <input placeholder="Backdrop havolasi yoki yuklangan fayl" {...field("backdrop_url")} />
             <input placeholder="YouTube treyler ID" {...field("trailer_youtube_id")} />
             <input placeholder="YouTube to'liq ID" {...field("full_youtube_id")} />
             <input type="number" step="0.1" placeholder="Reyting 0-10" {...field("rating")} />
@@ -355,6 +374,27 @@ export function AdminMovies() {
               value={form.subtitles_url}
               busy={busy === "subtitles"}
               onFile={(f) => void upload(f, "subtitles")}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <UploadZone
+              label="Poster (fayl yuklash yoki havola)"
+              accept="image/*"
+              placeholder="poster/... yoki https://..."
+              field={field("poster_url")}
+              value={form.poster_url}
+              busy={busy === "poster"}
+              onFile={(f) => void upload(f, "poster")}
+            />
+            <UploadZone
+              label="Backdrop (fayl yuklash yoki havola)"
+              accept="image/*"
+              placeholder="backdrop/... yoki https://..."
+              field={field("backdrop_url")}
+              value={form.backdrop_url}
+              busy={busy === "backdrop"}
+              onFile={(f) => void upload(f, "backdrop")}
             />
           </div>
 
