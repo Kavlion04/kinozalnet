@@ -205,10 +205,29 @@ export function AdminMovies() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["movies"] }),
   });
 
-  const upload = async (file: File, kind: "video" | "subtitles") => {
+  const upload = async (file: File, kind: "video" | "subtitles" | "poster" | "backdrop") => {
     setBusy(kind);
     setProgress(0);
     setError(null);
+
+    // Rasmlar kichik — posters bucket'ga oddiy yuklanadi, yo'l saqlanadi
+    if (kind === "poster" || kind === "backdrop") {
+      const safe = file.name.replace(/[^\w.-]+/g, "_");
+      const path = `${kind}/${Date.now()}-${safe}`;
+      const { error: upErr } = await supabase.storage
+        .from("posters")
+        .upload(path, file, { contentType: file.type || "image/jpeg", upsert: true });
+      if (upErr) {
+        setBusy(null);
+        setError(upErr.message);
+        return;
+      }
+      setBusy(null);
+      setForm((f) => (f ? { ...f, [kind === "poster" ? "poster_url" : "backdrop_url"]: path } : f));
+      return;
+    }
+
+    const fieldKey = kind === "video" ? "video_url" : "subtitles_url";
     const safe = file.name.replace(/[^\w.-]+/g, "_");
     const path = `${kind}/${Date.now()}-${safe}`;
     const { data: sess } = await supabase.auth.getSession();
@@ -250,7 +269,7 @@ export function AdminMovies() {
       return;
     }
     setBusy(null);
-    setForm((f) => (f ? { ...f, [kind === "video" ? "video_url" : "subtitles_url"]: path } : f));
+    setForm((f) => (f ? { ...f, [fieldKey]: path } : f));
   };
 
   const field = (k: keyof FormState) => ({
