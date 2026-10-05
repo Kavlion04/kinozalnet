@@ -10,7 +10,12 @@ export type HistoryRow = {
   completed: boolean;
   updated_at: string;
 };
-export type ProfileDTO = { id: string; display_name: string | null; avatar_url: string | null };
+export type ProfileDTO = {
+  id: string;
+  display_name: string | null;
+  tag: string | null;
+  avatar_url: string | null;
+};
 
 export const listMyFavorites = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -111,10 +116,15 @@ export const getMyProfile = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<ProfileDTO> => {
     const { data } = await (context.supabase.from("profiles") as any)
-      .select("id, display_name, avatar_url")
+      .select("id, display_name, tag, avatar_url")
       .eq("id", context.userId)
       .maybeSingle();
-    return (data as ProfileDTO) ?? { id: context.userId, display_name: null, avatar_url: null };
+    return (data as ProfileDTO) ?? {
+      id: context.userId,
+      display_name: null,
+      tag: null,
+      avatar_url: null,
+    };
   });
 
 export const updateMyProfile = createServerFn({ method: "POST" })
@@ -123,7 +133,14 @@ export const updateMyProfile = createServerFn({ method: "POST" })
     z
       .object({
         display_name: z.string().trim().max(60).optional().nullable(),
-        avatar_url: z.string().trim().url().max(500).optional().nullable(),
+        tag: z
+          .string()
+          .trim()
+          .toLowerCase()
+          .regex(/^[a-z0-9_]{3,24}$/, "Teg 3–24 belgi: kichik harf, raqam yoki _")
+          .optional()
+          .nullable(),
+        avatar_url: z.string().trim().max(500).optional().nullable(),
       })
       .parse(input),
   )
@@ -132,6 +149,7 @@ export const updateMyProfile = createServerFn({ method: "POST" })
       {
         id: context.userId,
         display_name: data.display_name || null,
+        tag: data.tag || null,
         avatar_url: data.avatar_url || null,
         updated_at: new Date().toISOString(),
       },

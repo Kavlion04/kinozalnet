@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Store private avatar object paths in `profiles.avatar_url` and resolve short-lived signed URLs in authenticated UI, so profile photos remain protected.
