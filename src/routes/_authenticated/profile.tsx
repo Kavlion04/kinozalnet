@@ -168,11 +168,12 @@ function ProfilePage() {
       <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:flex sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               aria-label="Profil rasmini tanlash"
               onClick={() => avatarInput.current?.click()}
-              className="group relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-primary/15 text-primary"
+              className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-full border border-border bg-primary/15 p-0 text-primary"
             >
               {avatarPreview ? (
                 <SafeImage
@@ -187,7 +188,7 @@ function ProfilePage() {
               <span className="absolute inset-x-0 bottom-0 grid h-6 place-items-center bg-background/80 text-foreground transition group-hover:bg-primary group-hover:text-primary-foreground">
                 {avatarBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
               </span>
-            </button>
+            </Button>
             <input
               ref={avatarInput}
               type="file"
@@ -261,12 +262,15 @@ function ProfilePage() {
               <History className="h-5 w-5 text-muted-foreground" /> Tomosha tarixi
             </h2>
             {history.length > 0 && (
-              <button
+              <Button
+                type="button"
                 onClick={() => clear.mutate()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-destructive"
+                variant="outline"
+                size="sm"
+                className="text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Tozalash
-              </button>
+              </Button>
             )}
           </div>
 
