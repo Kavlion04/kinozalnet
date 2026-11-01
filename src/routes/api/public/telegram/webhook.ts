@@ -343,7 +343,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
                 },
                 reply_markup: {
                   inline_keyboard: [
-                    [{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/movie/${m.id}` }],
+                    [{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/watch/${m.id}` }],
                     [{ text: "➕ To'plamga qo'sh", url: `${SITE_URL}/movie/${m.id}?add=1` }],
                   ],
                 },

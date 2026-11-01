@@ -48,7 +48,7 @@ export async function notifyNewMovie(movie: {
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [
-          [{ text: "▶️ Tomosha qilish", web_app: { url: `${SITE_URL}/movie/${movie.id}` } }],
+          [{ text: "▶️ Telegram ichida tomosha qilish", web_app: { url: `${SITE_URL}/watch/${movie.id}` } }],
         ],
       },
     });
