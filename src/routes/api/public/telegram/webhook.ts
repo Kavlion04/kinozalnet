@@ -32,15 +32,9 @@ function publicClient() {
 
 type InlineKeyboard = { text: string; url?: string; callback_data?: string }[][];
 
-/** Sayt havolalarini Telegram ichida ochiladigan Mini App tugmalariga aylantiradi. */
+/** Tugmalarni o'zgarishsiz qoldiradi — kino chatning o'ziga yuboriladi, alohida sahifa ochilmaydi. */
 function toWebApp(keyboard: any[][]): any[][] {
-  return keyboard.map((row) =>
-    row.map((b) =>
-      b?.url && String(b.url).startsWith(SITE_URL)
-        ? { text: b.text, web_app: { url: b.url } }
-        : b,
-    ),
-  );
+  return keyboard;
 }
 
 async function sendMessage(chatId: number, text: string, rawKeyboard?: InlineKeyboard) {
@@ -164,11 +158,72 @@ async function genresKeyboard() {
   return rows;
 }
 
-/** Kinoni chatning o'ziga yuboradi: video fayl, YouTube havola yoki poster. */
+/** Telegram API chaqiruvi — javob JSON'ini qaytaradi (yoki null). */
+async function tgJson(method: string, payload: any): Promise<any | null> {
+  const res = await fetch(`https://connector-gateway.lovable.dev/telegram/${method}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env["LOVABLE_API_KEY"]}`,
+      "X-Connection-Api-Key": process.env["TELEGRAM_API_KEY"]!,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    console.error(`Telegram ${method} failed [${res.status}]: ${await res.text()}`);
+    return null;
+  }
+  return await res.json().catch(() => null);
+}
+
+/** Yuborilgan videoning file_id sini saqlaydi — keyingi safar bir zumda yuboriladi. */
+async function rememberFileId(supabaseAdmin: any, movieId: string, result: any) {
+  const fid = result?.result?.video?.file_id ?? result?.result?.document?.file_id;
+  if (fid) {
+    await (supabaseAdmin.from("movies") as any).update({ telegram_file_id: fid }).eq("id", movieId);
+  }
+}
+
+/** Chat admin sifatida ulanganmi va hali ham admin rolidami — tekshiradi. */
+async function getTelegramAdmin(supabaseAdmin: any, chatId: number) {
+  const { data: row } = await (supabaseAdmin.from("telegram_admins") as any)
+    .select("chat_id, user_id, pending_file_id")
+    .eq("chat_id", chatId)
+    .maybeSingle();
+  if (!row) return null;
+  const { data: isAdmin } = await (supabaseAdmin.rpc as any)("has_role", {
+    _user_id: row.user_id,
+    _role: "admin",
+  });
+  return isAdmin === true ? row : null;
+}
+
+/** Kutilayotgan videoni tanlangan kinoga biriktiradi. */
+async function attachVideo(supabaseAdmin: any, chatId: number, movieId: string) {
+  const row = await getTelegramAdmin(supabaseAdmin, chatId);
+  if (!row?.pending_file_id) {
+    await sendMessage(chatId, "❌ Avval video faylni yuboring.");
+    return;
+  }
+  const { data: mv, error } = await (supabaseAdmin.from("movies") as any)
+    .update({ telegram_file_id: row.pending_file_id })
+    .eq("id", movieId)
+    .select("title")
+    .maybeSingle();
+  await (supabaseAdmin.from("telegram_admins") as any).update({ pending_file_id: null }).eq("chat_id", chatId);
+  await sendMessage(
+    chatId,
+    error || !mv
+      ? "❌ Biriktirib bo'lmadi. Qayta urinib ko'ring."
+      : `✅ Video <b>${mv.title}</b> kinosiga biriktirildi. Endi foydalanuvchilar bosganda darhol oladi.`,
+  );
+}
+
+/** Kinoni chatning o'ziga yuboradi — video fayl sifatida, alohida sahifasiz. */
 async function sendMovie(chatId: number, id: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: m } = await (supabaseAdmin.from("movies") as any)
-    .select("id, title, year, type, rating, description, poster_url, video_url, full_youtube_id")
+    .select("id, title, year, type, rating, description, poster_url, video_url, full_youtube_id, telegram_file_id")
     .eq("id", id)
     .maybeSingle();
   if (!m) return sendMessage(chatId, "😕 Bu kino topilmadi.");
@@ -176,13 +231,21 @@ async function sendMovie(chatId: number, id: string) {
   const caption = `🎬 <b>${m.title}</b>${meta ? `\n${meta}` : ""}${
     m.description ? `\n\n${String(m.description).slice(0, 700)}` : ""
   }`;
-  const watchUrl = `${SITE_URL}/watch/${m.id}`;
-  const kb = {
-    inline_keyboard: toWebApp([
-      [{ text: "▶️ Telegram ichida tomosha qilish", url: watchUrl }],
-      [{ text: "🌐 Kino sahifasi", url: `${SITE_URL}/movie/${m.id}` }],
-    ]),
-  };
+
+  // 1) Botga avval yuklangan video (2 GB gacha) — darhol yuboriladi
+  if (m.telegram_file_id) {
+    await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
+    const r = await tgJson("sendVideo", {
+      chat_id: chatId, video: m.telegram_file_id, caption, parse_mode: "HTML", supports_streaming: true,
+    });
+    if (r?.ok) return;
+    const d = await tgJson("sendDocument", {
+      chat_id: chatId, document: m.telegram_file_id, caption, parse_mode: "HTML",
+    });
+    if (d?.ok) return;
+  }
+
+  // 2) Saytga yuklangan kichik video (≤45 MB) — botning o'zi yuklab yuboradi
   if (m.video_url) {
     let url = String(m.video_url).trim();
     if (!/^https?:\/\//i.test(url)) {
@@ -192,7 +255,6 @@ async function sendMovie(chatId: number, id: string) {
       url = signed?.signedUrl ?? "";
     }
     if (url) {
-      // Hajmni tez aniqlaymiz — katta fayllarni serverda yuklab o'tirmaymiz
       let size = 0;
       try {
         const head = await fetch(url, { method: "HEAD" });
@@ -204,18 +266,14 @@ async function sendMovie(chatId: number, id: string) {
       if (size > 0 && size <= 45 * MB) {
         await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
         if (size <= 20 * MB) {
-          const ok = await tgCallOk("sendVideo", {
-            chat_id: chatId, video: url, caption, parse_mode: "HTML",
-            supports_streaming: true, reply_markup: kb,
+          const r = await tgJson("sendVideo", {
+            chat_id: chatId, video: url, caption, parse_mode: "HTML", supports_streaming: true,
           });
-          if (ok) return;
+          if (r?.ok) return rememberFileId(supabaseAdmin, m.id, r);
         }
-        const okFile = await sendVideoFile(chatId, url, caption, kb);
-        if (okFile) return;
+        const r2 = await sendVideoFile(chatId, url, caption);
+        if (r2?.ok) return rememberFileId(supabaseAdmin, m.id, r2);
       }
-      // Katta kino (Telegram bot cheklovi 50MB) — Telegram ichidagi pleyerda ochiladi
-      await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, `${caption}\n\n▶️ Pastdagi tugmani bosing — kino Telegram ichida ochiladi.`, kb);
-      return;
     }
   }
 
@@ -223,13 +281,27 @@ async function sendMovie(chatId: number, id: string) {
     await tg("sendMessage", {
       chat_id: chatId, parse_mode: "HTML",
       text: `${caption}\n\n▶️ https://youtu.be/${m.full_youtube_id}`,
-      reply_markup: kb,
     });
     return;
   }
-  await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, `${caption}\n\n📭 Videosi hali qo'shilmagan.`, {
-    inline_keyboard: toWebApp([[{ text: "🌐 Kino sahifasi", url: `${SITE_URL}/movie/${m.id}` }]]),
-  });
+
+  // 3) Video hali botga yuklanmagan — adminlarga eslatma
+  await sendMoviePoster(
+    supabaseAdmin, chatId, m.poster_url,
+    `${caption}\n\n⏳ Bu kino tez orada shu yerga video bo'lib keladi.`,
+  );
+  try {
+    const { data: admins } = await (supabaseAdmin.from("telegram_admins") as any).select("chat_id").limit(20);
+    for (const a of admins ?? []) {
+      if (Number(a.chat_id) === chatId) continue;
+      await tg("sendMessage", {
+        chat_id: a.chat_id, parse_mode: "HTML",
+        text: `🔔 Foydalanuvchi <b>${m.title}</b> kinosini so'radi, lekin video botga yuklanmagan.\nVideo faylni menga yuboring va izohiga kino nomini yozing.`,
+      });
+    }
+  } catch {
+    /* eslatma ixtiyoriy */
+  }
 }
 
 /** Poster bilan xabar yuboradi; poster bo'lmasa yoki xato bo'lsa — oddiy matn. */
@@ -238,7 +310,7 @@ async function sendMoviePoster(
   chatId: number,
   posterUrl: string | null,
   text: string,
-  kb: { inline_keyboard: any[][] },
+  kb?: { inline_keyboard: any[][] },
 ) {
   let poster = String(posterUrl ?? "").trim();
   if (poster && !/^https?:\/\//i.test(poster)) {
@@ -249,31 +321,30 @@ async function sendMoviePoster(
   }
   if (poster && text.length <= 1000) {
     const ok = await tgCallOk("sendPhoto", {
-      chat_id: chatId, photo: poster, caption: text, parse_mode: "HTML", reply_markup: kb,
+      chat_id: chatId, photo: poster, caption: text, parse_mode: "HTML", ...(kb ? { reply_markup: kb } : {}),
     });
     if (ok) return;
   }
-  await tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: kb });
+  await tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", ...(kb ? { reply_markup: kb } : {}) });
 }
 
 /**
  * Videoni yuklab olib, Telegram'ga fayl sifatida yuboradi (ko'chirib yuklash).
  * Telegram Bot API ko'chirib yuklashda ~50MB gacha qabul qiladi.
  */
-async function sendVideoFile(chatId: number, url: string, caption: string, kb: any) {
+async function sendVideoFile(chatId: number, url: string, caption: string): Promise<any | null> {
   try {
     const head = await fetch(url, { method: "HEAD" });
     const len = Number(head.headers.get("content-length") ?? "0");
-    if (len > 45 * 1024 * 1024) return false;
+    if (len > 45 * 1024 * 1024) return null;
     const res = await fetch(url);
-    if (!res.ok || !res.body) return false;
+    if (!res.ok || !res.body) return null;
     const blob = await res.blob();
-    if (blob.size > 45 * 1024 * 1024) return false;
+    if (blob.size > 45 * 1024 * 1024) return null;
     const form = new FormData();
     form.append("chat_id", String(chatId));
     form.append("caption", caption.replace(/<[^>]+>/g, ""));
     form.append("supports_streaming", "true");
-    form.append("reply_markup", JSON.stringify(kb));
     form.append("video", blob, "video.mp4");
     const gres = await fetch("https://connector-gateway.lovable.dev/telegram/sendVideo", {
       method: "POST",
@@ -285,12 +356,12 @@ async function sendVideoFile(chatId: number, url: string, caption: string, kb: a
     });
     if (!gres.ok) {
       console.error(`Telegram sendVideo(file) failed [${gres.status}]: ${await gres.text()}`);
-      return false;
+      return null;
     }
-    return true;
+    return await gres.json().catch(() => null);
   } catch (e) {
     console.error("sendVideoFile failed", e);
-    return false;
+    return null;
   }
 }
 
@@ -343,8 +414,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
                 },
                 reply_markup: {
                   inline_keyboard: [
-                    [{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/watch/${m.id}` }],
-                    [{ text: "➕ To'plamga qo'sh", url: `${SITE_URL}/movie/${m.id}?add=1` }],
+                    [{ text: "▶️ Botda tomosha qilish", url: `https://t.me/KinozalX_bot?start=movie_${m.id}` }],
                   ],
                 },
               };
@@ -373,6 +443,9 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
           if (cbChat && cbMsg) {
             if (data.startsWith("mv:")) {
               await sendMovie(cbChat, data.slice(3));
+            } else if (data.startsWith("att:")) {
+              const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+              await attachVideo(supabaseAdmin, cbChat, data.slice(4));
             } else if (data === "genres") {
               await tg("editMessageText", {
                 chat_id: cbChat,
@@ -418,6 +491,83 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
           );
         } catch (e) {
           console.error("Subscriber upsert failed", e);
+        }
+
+        // Admin: Telegram akkauntini admin sifatida ulash (/start admin_<token>)
+        const adminLink = /^\/start\s+admin_([A-Za-z0-9]{16,64})$/.exec(text);
+        if (adminLink) {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { data: tok } = await (supabaseAdmin.from("telegram_link_tokens") as any)
+            .select("user_id, created_at")
+            .eq("token", adminLink[1])
+            .maybeSingle();
+          const fresh = tok && Date.now() - new Date(tok.created_at).getTime() < 60 * 60 * 1000;
+          if (!fresh) {
+            await sendMessage(chatId, "❌ Havola eskirgan. Admin paneldan yangisini oling.");
+            return Response.json({ ok: true });
+          }
+          await (supabaseAdmin.from("telegram_link_tokens") as any).delete().eq("token", adminLink[1]);
+          await (supabaseAdmin.from("telegram_admins") as any).upsert(
+            { chat_id: chatId, user_id: tok.user_id },
+            { onConflict: "chat_id" },
+          );
+          await sendMessage(
+            chatId,
+            "✅ <b>Admin ulandi!</b>\n\nEndi menga video fayl yuboring (2 GB gacha) va izohiga kino nomini yozing — video shu kinoga biriktiriladi va foydalanuvchilar botda bosganda darhol oladi.",
+          );
+          return Response.json({ ok: true });
+        }
+
+        // Admin video yuborsa — kinoga biriktiramiz
+        const vid =
+          message?.video ??
+          (String(message?.document?.mime_type ?? "").startsWith("video/") ? message.document : null);
+        if (vid?.file_id) {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const adminRow = await getTelegramAdmin(supabaseAdmin, chatId);
+          if (!adminRow) {
+            await sendMessage(chatId, "🎬 Kino nomini yozing — men topib, videoni shu yerga yuboraman.");
+            return Response.json({ ok: true });
+          }
+          await (supabaseAdmin.from("telegram_admins") as any)
+            .update({ pending_file_id: vid.file_id })
+            .eq("chat_id", chatId);
+          const cap = String(message?.caption ?? "").trim().slice(0, 100);
+          let rows: any[] = [];
+          if (cap) {
+            const { data } = await (supabaseAdmin.from("movies") as any)
+              .select("id, title, year")
+              .ilike("title", `%${cap}%`)
+              .limit(8);
+            rows = data ?? [];
+            const exact = rows.filter((r) => String(r.title).toLowerCase() === cap.toLowerCase());
+            if (exact.length === 1 || rows.length === 1) {
+              const target = exact[0] ?? rows[0];
+              await attachVideo(supabaseAdmin, chatId, target.id);
+              return Response.json({ ok: true });
+            }
+          }
+          if (rows.length === 0) {
+            const { data } = await (supabaseAdmin.from("movies") as any)
+              .select("id, title, year")
+              .is("telegram_file_id", null)
+              .order("created_at", { ascending: false })
+              .limit(8);
+            rows = data ?? [];
+          }
+          await tg("sendMessage", {
+            chat_id: chatId,
+            parse_mode: "HTML",
+            text: rows.length
+              ? "🎞 Bu video qaysi kinoga tegishli? Tanlang:"
+              : "😕 Kino topilmadi. Avval saytda kinoni qo'shing, keyin videoni qayta yuboring.",
+            reply_markup: {
+              inline_keyboard: rows.map((r) => [
+                { text: `${r.title}${r.year ? ` (${r.year})` : ""}`.slice(0, 50), callback_data: `att:${r.id}` },
+              ]),
+            },
+          });
+          return Response.json({ ok: true });
         }
 
         // Deep link: /start movie_<uuid> -> send that movie card directly
