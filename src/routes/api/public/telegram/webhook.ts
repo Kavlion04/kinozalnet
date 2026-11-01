@@ -227,23 +227,33 @@ async function sendMovie(chatId: number, id: string) {
     });
     return;
   }
-  if (m.poster_url) {
-    let poster = String(m.poster_url).trim();
-    if (!/^https?:\/\//i.test(poster)) {
-      const { data: signed } = await supabaseAdmin.storage
-        .from("posters")
-        .createSignedUrl(poster.replace(/^posters\/+/, ""), 60 * 60 * 6);
-      poster = signed?.signedUrl ?? "";
-    }
-    const ok = poster
-      ? await tgCallOk("sendPhoto", {
-          chat_id: chatId, photo: poster, caption: `${caption}\n\n📭 Videosi hali qo'shilmagan.`,
-          parse_mode: "HTML", reply_markup: kb,
-        })
-      : false;
+  await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, `${caption}\n\n📭 Videosi hali qo'shilmagan.`, {
+    inline_keyboard: toWebApp([[{ text: "🌐 Kino sahifasi", url: `${SITE_URL}/movie/${m.id}` }]]),
+  });
+}
+
+/** Poster bilan xabar yuboradi; poster bo'lmasa yoki xato bo'lsa — oddiy matn. */
+async function sendMoviePoster(
+  supabaseAdmin: any,
+  chatId: number,
+  posterUrl: string | null,
+  text: string,
+  kb: { inline_keyboard: any[][] },
+) {
+  let poster = String(posterUrl ?? "").trim();
+  if (poster && !/^https?:\/\//i.test(poster)) {
+    const { data: signed } = await supabaseAdmin.storage
+      .from("posters")
+      .createSignedUrl(poster.replace(/^posters\/+/, ""), 60 * 60 * 6);
+    poster = signed?.signedUrl ?? "";
+  }
+  if (poster && text.length <= 1000) {
+    const ok = await tgCallOk("sendPhoto", {
+      chat_id: chatId, photo: poster, caption: text, parse_mode: "HTML", reply_markup: kb,
+    });
     if (ok) return;
   }
-  await sendMessage(chatId, `${caption}\n\n📭 Videosi hali qo'shilmagan.`);
+  await tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: kb });
 }
 
 /**
