@@ -176,7 +176,13 @@ async function sendMovie(chatId: number, id: string) {
   const caption = `🎬 <b>${m.title}</b>${meta ? `\n${meta}` : ""}${
     m.description ? `\n\n${String(m.description).slice(0, 700)}` : ""
   }`;
-  const kb = { inline_keyboard: toWebApp([[{ text: "🌐 Saytda ochish", url: `${SITE_URL}/movie/${m.id}` }]]) };
+  const watchUrl = `${SITE_URL}/watch/${m.id}`;
+  const kb = {
+    inline_keyboard: toWebApp([
+      [{ text: "▶️ Telegram ichida tomosha qilish", url: watchUrl }],
+      [{ text: "🌐 Kino sahifasi", url: `${SITE_URL}/movie/${m.id}` }],
+    ]),
+  };
   if (m.video_url) {
     let url = String(m.video_url).trim();
     if (!/^https?:\/\//i.test(url)) {
@@ -186,20 +192,33 @@ async function sendMovie(chatId: number, id: string) {
       url = signed?.signedUrl ?? "";
     }
     if (url) {
-      await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
-      // 1-urinish: Telegram videoni o'zi yuklab oladi (~20MB gacha)
-      const ok = await tgCallOk("sendVideo", {
-        chat_id: chatId, video: url, caption, parse_mode: "HTML",
-        supports_streaming: true, reply_markup: kb,
-      });
-      if (ok) return;
-      // 2-urinish: faylni o'zimiz yuklab, Telegram'ga ko'chirib yuboramiz (~50MB gacha)
-      const okFile = await sendVideoFile(chatId, url, caption, kb);
-      if (okFile) return;
-      await sendMessage(chatId, `${caption}\n\n⚠️ Video juda katta, Telegram'ga sig'madi — saytda tomosha qiling.`, [[{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/movie/${m.id}` }]]);
+      // Hajmni tez aniqlaymiz — katta fayllarni serverda yuklab o'tirmaymiz
+      let size = 0;
+      try {
+        const head = await fetch(url, { method: "HEAD" });
+        size = Number(head.headers.get("content-length") ?? "0");
+      } catch {
+        size = 0;
+      }
+      const MB = 1024 * 1024;
+      if (size > 0 && size <= 45 * MB) {
+        await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
+        if (size <= 20 * MB) {
+          const ok = await tgCallOk("sendVideo", {
+            chat_id: chatId, video: url, caption, parse_mode: "HTML",
+            supports_streaming: true, reply_markup: kb,
+          });
+          if (ok) return;
+        }
+        const okFile = await sendVideoFile(chatId, url, caption, kb);
+        if (okFile) return;
+      }
+      // Katta kino (Telegram bot cheklovi 50MB) — Telegram ichidagi pleyerda ochiladi
+      await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, `${caption}\n\n▶️ Pastdagi tugmani bosing — kino Telegram ichida ochiladi.`, kb);
       return;
     }
   }
+
   if (m.full_youtube_id) {
     await tg("sendMessage", {
       chat_id: chatId, parse_mode: "HTML",
@@ -208,23 +227,33 @@ async function sendMovie(chatId: number, id: string) {
     });
     return;
   }
-  if (m.poster_url) {
-    let poster = String(m.poster_url).trim();
-    if (!/^https?:\/\//i.test(poster)) {
-      const { data: signed } = await supabaseAdmin.storage
-        .from("posters")
-        .createSignedUrl(poster.replace(/^posters\/+/, ""), 60 * 60 * 6);
-      poster = signed?.signedUrl ?? "";
-    }
-    const ok = poster
-      ? await tgCallOk("sendPhoto", {
-          chat_id: chatId, photo: poster, caption: `${caption}\n\n📭 Videosi hali qo'shilmagan.`,
-          parse_mode: "HTML", reply_markup: kb,
-        })
-      : false;
+  await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, `${caption}\n\n📭 Videosi hali qo'shilmagan.`, {
+    inline_keyboard: toWebApp([[{ text: "🌐 Kino sahifasi", url: `${SITE_URL}/movie/${m.id}` }]]),
+  });
+}
+
+/** Poster bilan xabar yuboradi; poster bo'lmasa yoki xato bo'lsa — oddiy matn. */
+async function sendMoviePoster(
+  supabaseAdmin: any,
+  chatId: number,
+  posterUrl: string | null,
+  text: string,
+  kb: { inline_keyboard: any[][] },
+) {
+  let poster = String(posterUrl ?? "").trim();
+  if (poster && !/^https?:\/\//i.test(poster)) {
+    const { data: signed } = await supabaseAdmin.storage
+      .from("posters")
+      .createSignedUrl(poster.replace(/^posters\/+/, ""), 60 * 60 * 6);
+    poster = signed?.signedUrl ?? "";
+  }
+  if (poster && text.length <= 1000) {
+    const ok = await tgCallOk("sendPhoto", {
+      chat_id: chatId, photo: poster, caption: text, parse_mode: "HTML", reply_markup: kb,
+    });
     if (ok) return;
   }
-  await sendMessage(chatId, `${caption}\n\n📭 Videosi hali qo'shilmagan.`);
+  await tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: kb });
 }
 
 /**
@@ -314,7 +343,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
                 },
                 reply_markup: {
                   inline_keyboard: [
-                    [{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/movie/${m.id}` }],
+                    [{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/watch/${m.id}` }],
                     [{ text: "➕ To'plamga qo'sh", url: `${SITE_URL}/movie/${m.id}?add=1` }],
                   ],
                 },
