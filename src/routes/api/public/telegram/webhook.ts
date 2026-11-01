@@ -32,15 +32,9 @@ function publicClient() {
 
 type InlineKeyboard = { text: string; url?: string; callback_data?: string }[][];
 
-/** Sayt havolalarini Telegram ichida ochiladigan Mini App tugmalariga aylantiradi. */
+/** Tugmalarni o'zgarishsiz qoldiradi — kino chatning o'ziga yuboriladi, alohida sahifa ochilmaydi. */
 function toWebApp(keyboard: any[][]): any[][] {
-  return keyboard.map((row) =>
-    row.map((b) =>
-      b?.url && String(b.url).startsWith(SITE_URL)
-        ? { text: b.text, web_app: { url: b.url } }
-        : b,
-    ),
-  );
+  return keyboard;
 }
 
 async function sendMessage(chatId: number, text: string, rawKeyboard?: InlineKeyboard) {
@@ -281,7 +275,7 @@ async function sendMoviePoster(
   chatId: number,
   posterUrl: string | null,
   text: string,
-  kb: { inline_keyboard: any[][] },
+  kb?: { inline_keyboard: any[][] },
 ) {
   let poster = String(posterUrl ?? "").trim();
   if (poster && !/^https?:\/\//i.test(poster)) {
@@ -292,31 +286,30 @@ async function sendMoviePoster(
   }
   if (poster && text.length <= 1000) {
     const ok = await tgCallOk("sendPhoto", {
-      chat_id: chatId, photo: poster, caption: text, parse_mode: "HTML", reply_markup: kb,
+      chat_id: chatId, photo: poster, caption: text, parse_mode: "HTML", ...(kb ? { reply_markup: kb } : {}),
     });
     if (ok) return;
   }
-  await tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: kb });
+  await tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", ...(kb ? { reply_markup: kb } : {}) });
 }
 
 /**
  * Videoni yuklab olib, Telegram'ga fayl sifatida yuboradi (ko'chirib yuklash).
  * Telegram Bot API ko'chirib yuklashda ~50MB gacha qabul qiladi.
  */
-async function sendVideoFile(chatId: number, url: string, caption: string, kb: any) {
+async function sendVideoFile(chatId: number, url: string, caption: string): Promise<any | null> {
   try {
     const head = await fetch(url, { method: "HEAD" });
     const len = Number(head.headers.get("content-length") ?? "0");
-    if (len > 45 * 1024 * 1024) return false;
+    if (len > 45 * 1024 * 1024) return null;
     const res = await fetch(url);
-    if (!res.ok || !res.body) return false;
+    if (!res.ok || !res.body) return null;
     const blob = await res.blob();
-    if (blob.size > 45 * 1024 * 1024) return false;
+    if (blob.size > 45 * 1024 * 1024) return null;
     const form = new FormData();
     form.append("chat_id", String(chatId));
     form.append("caption", caption.replace(/<[^>]+>/g, ""));
     form.append("supports_streaming", "true");
-    form.append("reply_markup", JSON.stringify(kb));
     form.append("video", blob, "video.mp4");
     const gres = await fetch("https://connector-gateway.lovable.dev/telegram/sendVideo", {
       method: "POST",
@@ -328,12 +321,12 @@ async function sendVideoFile(chatId: number, url: string, caption: string, kb: a
     });
     if (!gres.ok) {
       console.error(`Telegram sendVideo(file) failed [${gres.status}]: ${await gres.text()}`);
-      return false;
+      return null;
     }
-    return true;
+    return await gres.json().catch(() => null);
   } catch (e) {
     console.error("sendVideoFile failed", e);
-    return false;
+    return null;
   }
 }
 
@@ -386,8 +379,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
                 },
                 reply_markup: {
                   inline_keyboard: [
-                    [{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/watch/${m.id}` }],
-                    [{ text: "➕ To'plamga qo'sh", url: `${SITE_URL}/movie/${m.id}?add=1` }],
+                    [{ text: "▶️ Botda tomosha qilish", url: `https://t.me/KinozalX_bot?start=movie_${m.id}` }],
                   ],
                 },
               };
