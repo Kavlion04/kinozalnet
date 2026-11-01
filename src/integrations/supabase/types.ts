@@ -169,6 +169,7 @@ export type Database = {
           poster_url: string | null
           rating: number | null
           subtitles_url: string | null
+          telegram_file_id: string | null
           title: string
           trailer_url: string | null
           trailer_youtube_id: string | null
@@ -189,6 +190,7 @@ export type Database = {
           poster_url?: string | null
           rating?: number | null
           subtitles_url?: string | null
+          telegram_file_id?: string | null
           title: string
           trailer_url?: string | null
           trailer_youtube_id?: string | null
@@ -209,6 +211,7 @@ export type Database = {
           poster_url?: string | null
           rating?: number | null
           subtitles_url?: string | null
+          telegram_file_id?: string | null
           title?: string
           trailer_url?: string | null
           trailer_youtube_id?: string | null
@@ -242,6 +245,45 @@ export type Database = {
           id?: string
           tag?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      telegram_admins: {
+        Row: {
+          chat_id: number
+          created_at: string
+          pending_file_id: string | null
+          user_id: string
+        }
+        Insert: {
+          chat_id: number
+          created_at?: string
+          pending_file_id?: string | null
+          user_id: string
+        }
+        Update: {
+          chat_id?: number
+          created_at?: string
+          pending_file_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      telegram_link_tokens: {
+        Row: {
+          created_at: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          token: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          token?: string
+          user_id?: string
         }
         Relationships: []
       }
