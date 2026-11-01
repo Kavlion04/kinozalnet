@@ -229,7 +229,7 @@ export function AdminMovies() {
 
     const fieldKey = kind === "video" ? "video_url" : "subtitles_url";
     const safe = file.name.replace(/[^\w.-]+/g, "_");
-    const path = `${kind}/${Date.now()}-${safe}`;
+    let path = `${kind}/${Date.now()}-${safe}`;
     const { Upload: TusUpload } = await import("tus-js-client");
     const projectUrl = import.meta.env.VITE_SUPABASE_URL as string;
     const ref = new URL(projectUrl).hostname.split(".")[0];
@@ -274,7 +274,11 @@ export function AdminMovies() {
           onSuccess: () => resolve(),
         });
         void up.findPreviousUploads().then((prev) => {
-          if (prev.length) up.resumeFromPreviousUpload(prev[0]);
+          if (prev.length) {
+            up.resumeFromPreviousUpload(prev[0]);
+            const prevName = prev[0].metadata?.objectName;
+            if (prevName) path = prevName;
+          }
           up.start();
         });
       });
@@ -290,11 +294,6 @@ export function AdminMovies() {
       return;
     }
     window.removeEventListener("beforeunload", warn);
-    } catch (e) {
-      setBusy(null);
-      setError((e as Error).message);
-      return;
-    }
     setBusy(null);
     setForm((f) => (f ? { ...f, [fieldKey]: path } : f));
   };
