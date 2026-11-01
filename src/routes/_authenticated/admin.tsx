@@ -8,6 +8,7 @@ import { AdminMovies } from "@/components/admin/AdminMovies";
 import { AdminGenres } from "@/components/admin/AdminGenres";
 import { AdminUsers } from "@/components/admin/AdminUsers";
 import { AdminStats } from "@/components/admin/AdminStats";
+import { AdminTelegram } from "@/components/admin/AdminTelegram";
 import { supabase } from "@/integrations/supabase/client";
 import {
   listReports,
@@ -188,7 +189,12 @@ function AdminPage() {
         </div>
 
         {section === "stats" && <AdminStats />}
-        {section === "movies" && <AdminMovies />}
+        {section === "movies" && (
+          <>
+            <AdminTelegram />
+            <AdminMovies />
+          </>
+        )}
         {section === "genres" && <AdminGenres />}
         {section === "users" && <AdminUsers />}
 
