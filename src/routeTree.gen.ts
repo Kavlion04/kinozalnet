@@ -22,6 +22,7 @@ import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticate
 import { Route as MovieIdRouteImport } from './routes/movie.$id'
 import { Route as PlaylistsIndexRouteImport } from './routes/playlists.index'
 import { Route as PlaylistsIdRouteImport } from './routes/playlists.$id'
+import { Route as WatchIdRouteImport } from './routes/watch.$id'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -88,6 +89,11 @@ const PlaylistsIdRoute = PlaylistsIdRouteImport.update({
   path: '/playlists/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WatchIdRoute = WatchIdRouteImport.update({
+  id: '/watch/$id',
+  path: '/watch/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicTelegramWebhookRoute =
   ApiPublicTelegramWebhookRouteImport.update({
     id: '/api/public/telegram/webhook',
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AuthenticatedProfileRoute
   '/movie/$id': typeof MovieIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
+  '/watch/$id': typeof WatchIdRoute
   '/playlists/': typeof PlaylistsIndexRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -122,6 +129,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthenticatedProfileRoute
   '/movie/$id': typeof MovieIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
+  '/watch/$id': typeof WatchIdRoute
   '/playlists': typeof PlaylistsIndexRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/movie/$id': typeof MovieIdRoute
   '/playlists/$id': typeof PlaylistsIdRoute
+  '/watch/$id': typeof WatchIdRoute
   '/playlists/': typeof PlaylistsIndexRoute
   '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
 }
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/movie/$id'
     | '/playlists/$id'
+    | '/watch/$id'
     | '/playlists/'
     | '/api/public/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/movie/$id'
     | '/playlists/$id'
+    | '/watch/$id'
     | '/playlists'
     | '/api/public/telegram/webhook'
   id:
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/_authenticated/profile'
     | '/movie/$id'
     | '/playlists/$id'
+    | '/watch/$id'
     | '/playlists/'
     | '/api/public/telegram/webhook'
   fileRoutesById: FileRoutesById
@@ -202,6 +214,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   MovieIdRoute: typeof MovieIdRoute
   PlaylistsIdRoute: typeof PlaylistsIdRoute
+  WatchIdRoute: typeof WatchIdRoute
   PlaylistsIndexRoute: typeof PlaylistsIndexRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
 }
@@ -299,6 +312,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlaylistsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/watch/$id': {
+      id: '/watch/$id'
+      path: '/watch/$id'
+      fullPath: '/watch/$id'
+      preLoaderRoute: typeof WatchIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telegram/webhook': {
       id: '/api/public/telegram/webhook'
       path: '/api/public/telegram/webhook'
@@ -333,6 +353,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   MovieIdRoute: MovieIdRoute,
   PlaylistsIdRoute: PlaylistsIdRoute,
+  WatchIdRoute: WatchIdRoute,
   PlaylistsIndexRoute: PlaylistsIndexRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
 }
