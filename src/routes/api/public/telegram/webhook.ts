@@ -176,7 +176,13 @@ async function sendMovie(chatId: number, id: string) {
   const caption = `🎬 <b>${m.title}</b>${meta ? `\n${meta}` : ""}${
     m.description ? `\n\n${String(m.description).slice(0, 700)}` : ""
   }`;
-  const kb = { inline_keyboard: toWebApp([[{ text: "🌐 Saytda ochish", url: `${SITE_URL}/movie/${m.id}` }]]) };
+  const watchUrl = `${SITE_URL}/watch/${m.id}`;
+  const kb = {
+    inline_keyboard: toWebApp([
+      [{ text: "▶️ Telegram ichida tomosha qilish", url: watchUrl }],
+      [{ text: "🌐 Kino sahifasi", url: `${SITE_URL}/movie/${m.id}` }],
+    ]),
+  };
   if (m.video_url) {
     let url = String(m.video_url).trim();
     if (!/^https?:\/\//i.test(url)) {
@@ -186,20 +192,33 @@ async function sendMovie(chatId: number, id: string) {
       url = signed?.signedUrl ?? "";
     }
     if (url) {
-      await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
-      // 1-urinish: Telegram videoni o'zi yuklab oladi (~20MB gacha)
-      const ok = await tgCallOk("sendVideo", {
-        chat_id: chatId, video: url, caption, parse_mode: "HTML",
-        supports_streaming: true, reply_markup: kb,
-      });
-      if (ok) return;
-      // 2-urinish: faylni o'zimiz yuklab, Telegram'ga ko'chirib yuboramiz (~50MB gacha)
-      const okFile = await sendVideoFile(chatId, url, caption, kb);
-      if (okFile) return;
-      await sendMessage(chatId, `${caption}\n\n⚠️ Video juda katta, Telegram'ga sig'madi — saytda tomosha qiling.`, [[{ text: "▶️ Tomosha qilish", url: `${SITE_URL}/movie/${m.id}` }]]);
+      // Hajmni tez aniqlaymiz — katta fayllarni serverda yuklab o'tirmaymiz
+      let size = 0;
+      try {
+        const head = await fetch(url, { method: "HEAD" });
+        size = Number(head.headers.get("content-length") ?? "0");
+      } catch {
+        size = 0;
+      }
+      const MB = 1024 * 1024;
+      if (size > 0 && size <= 45 * MB) {
+        await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
+        if (size <= 20 * MB) {
+          const ok = await tgCallOk("sendVideo", {
+            chat_id: chatId, video: url, caption, parse_mode: "HTML",
+            supports_streaming: true, reply_markup: kb,
+          });
+          if (ok) return;
+        }
+        const okFile = await sendVideoFile(chatId, url, caption, kb);
+        if (okFile) return;
+      }
+      // Katta kino (Telegram bot cheklovi 50MB) — Telegram ichidagi pleyerda ochiladi
+      await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, `${caption}\n\n▶️ Pastdagi tugmani bosing — kino Telegram ichida ochiladi.`, kb);
       return;
     }
   }
+
   if (m.full_youtube_id) {
     await tg("sendMessage", {
       chat_id: chatId, parse_mode: "HTML",
