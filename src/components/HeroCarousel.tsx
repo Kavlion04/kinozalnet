@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/time";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { MovieDTO } from "@/lib/movies.functions";
@@ -53,7 +54,7 @@ export function HeroCarousel({ movies }: { movies: MovieDTO[] }) {
             ▶ Tomosha qilish
           </Link>
           <span className="text-sm text-muted-foreground">
-            {m.year} {m.duration_minutes ? `• ${m.duration_minutes} daq` : ""} • {m.type}
+            {m.year} {m.duration_minutes ? `• ${formatDuration(m.duration_minutes)}` : ""} • {m.type}
           </span>
         </div>
 

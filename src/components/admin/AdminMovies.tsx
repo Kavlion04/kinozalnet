@@ -4,6 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SafeImage } from "@/components/SafeImage";
+import { DurationInput, GenrePicker } from "@/components/GenrePicker";
+import { splitMinutes, toMinutes } from "@/lib/time";
 import {
   MOVIE_TYPES,
   addMovie,
@@ -367,14 +369,24 @@ export function AdminMovies() {
                 </option>
               ))}
             </select>
-            <input placeholder="Janrlar (vergul bilan)" {...field("genre")} />
+            <GenrePicker
+              value={list(form.genre)}
+              onChange={(g) => setForm((f) => (f ? { ...f, genre: g.join(", ") } : f))}
+            />
             <input placeholder="Aktyorlar (vergul bilan)" {...field("cast_list")} />
             <input placeholder="Poster havolasi yoki yuklangan fayl" {...field("poster_url")} />
             <input placeholder="Backdrop havolasi yoki yuklangan fayl" {...field("backdrop_url")} />
             <input placeholder="YouTube treyler ID" {...field("trailer_youtube_id")} />
             <input placeholder="YouTube to'liq ID" {...field("full_youtube_id")} />
             <input type="number" step="0.1" placeholder="Reyting 0-10" {...field("rating")} />
-            <input type="number" placeholder="Davomiyligi (daq)" {...field("duration_minutes")} />
+            <DurationInput
+              {...splitMinutes(Number(form.duration_minutes) || 0)}
+              onChange={({ hours, minutes }) =>
+                setForm((f) =>
+                  f ? { ...f, duration_minutes: String(toMinutes(hours, minutes) ?? "") } : f,
+                )
+              }
+            />
           </div>
 
           <textarea rows={3} placeholder="Tavsif" {...field("description")} />

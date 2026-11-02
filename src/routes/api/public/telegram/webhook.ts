@@ -89,16 +89,53 @@ async function searchMovies(q: string) {
   const sb = publicClient();
   return await sb
     .from("movies")
-    .select("id, title, year, type, rating, poster_url, video_url, full_youtube_id")
+    .select("id, title, year, type, rating, duration_minutes, poster_url, video_url, full_youtube_id, telegram_file_id")
     .ilike("title", `%${q}%`)
     .limit(10);
 }
 
-const hasVideo = (m: any) => Boolean(m.video_url || m.full_youtube_id);
+const hasVideo = (m: any) => Boolean(m.video_url || m.full_youtube_id || m.telegram_file_id);
+const esc = (v: unknown) =>
+  String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const TYPE_ICON: Record<string, string> = {
+  Film: "🎬", Serial: "📺", Anime: "🌸", "K-Drama": "💜", Multfilm: "🧸", Hujjatli: "🌍",
+};
+const icon = (t: string) => TYPE_ICON[t] ?? "🎬";
+const dur = (min: number | null | undefined) => {
+  if (!min) return "";
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h ? (m ? `${h} soat ${m} daq` : `${h} soat`) : `${m} daq`;
+};
+const stars = (r: number | null | undefined) => {
+  if (r == null) return "";
+  const n = Math.round(Number(r) / 2);
+  return `${"★".repeat(n)}${"☆".repeat(5 - n)} <b>${Number(r).toFixed(1)}</b>`;
+};
 const metaLine = (m: any) =>
-  [m.year, m.type, m.rating ? `⭐ ${m.rating}` : null, hasVideo(m) ? "📹 Video bor" : null]
+  [m.year ? `📅 ${m.year}` : null, m.rating != null ? `⭐ ${Number(m.rating).toFixed(1)}` : null,
+    m.duration_minutes ? `⏱ ${dur(m.duration_minutes)}` : null]
     .filter(Boolean)
-    .join(" · ");
+    .join("  ·  ");
+
+/** Kino kartochkasi matni — chiroyli, bir xil ko'rinishda. */
+function movieCaption(m: any, maxDesc = 600) {
+  const lines = [`${icon(m.type)} <b>${esc(m.title).toUpperCase()}</b>`];
+  if (m.original_title && m.original_title !== m.title) lines.push(`<i>${esc(m.original_title)}</i>`);
+  lines.push("");
+  if (m.rating != null) lines.push(stars(m.rating));
+  const info = [m.year ? `📅 ${m.year}` : null, m.type ? `🎞 ${esc(m.type)}` : null,
+    m.duration_minutes ? `⏱ ${dur(m.duration_minutes)}` : null].filter(Boolean);
+  if (info.length) lines.push(info.join("   "));
+  const g = (m.genre ?? []) as string[];
+  if (g.length) lines.push(`🏷 ${g.slice(0, 4).map((x) => `#${esc(x).replace(/[\s-]+/g, "_")}`).join(" ")}`);
+  if (m.description) {
+    const d = String(m.description);
+    lines.push("", `<blockquote expandable>${esc(d.length > maxDesc ? d.slice(0, maxDesc) + "…" : d)}</blockquote>`);
+  }
+  lines.push("", "🍿 <b>Kinozal</b> · @KinozalX_bot");
+  return lines.join("\n");
+}
 
 const PAGE_SIZE = 6;
 
@@ -107,7 +144,7 @@ async function browsePage(page: number, genre: string) {
   const sb = publicClient();
   let q = sb
     .from("movies")
-    .select("id, title, year, type, rating, video_url, full_youtube_id", { count: "exact" })
+    .select("id, title, year, type, rating, duration_minutes, video_url, full_youtube_id, telegram_file_id", { count: "exact" })
     .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
   if (genre === "top") q = q.order("rating", { ascending: false, nullsFirst: false });
   else if (genre === "new") q = q.order("year", { ascending: false, nullsFirst: false });
@@ -122,25 +159,35 @@ function browseView(rows: any[], total: number, page: number, genre: string) {
   const head =
     genre === "top" ? "⭐ <b>Top kinolar</b>"
     : genre === "new" ? "🆕 <b>Premyeralar</b>"
-    : genre.startsWith("t=") ? `📺 <b>${genre.slice(2)}</b>`
-    : genre ? `🏷 <b>${genre}</b>` : "🎬 <b>Barcha kinolar</b>";
+    : genre.startsWith("t=") ? `${icon(genre.slice(2))} <b>${esc(genre.slice(2))}</b>`
+    : genre ? `🏷 <b>${esc(genre)}</b>` : "🍿 <b>Barcha kinolar</b>";
   const text =
     rows.length === 0
-      ? `${head}\n\n😕 Bu bo'limda kino topilmadi.`
-      : `${head} — ${total} ta · sahifa ${page + 1}/${pages}\n\n${rows
-          .map((m) => `🎬 <b>${m.title}</b>\n${metaLine(m)}`)
-          .join("\n\n")}`;
-  const keyboard: any[][] = rows.map((m) => [
-    {
-      text: `${hasVideo(m) ? "▶️" : "🎬"} ${String(m.title).slice(0, 30)}`,
-      callback_data: `mv:${m.id}`,
-    },
-  ]);
+      ? `${head}\n\n😕 Bu bo'limda hozircha kino yo'q.`
+      : `${head}\n<i>${total} ta kino · ${page + 1}/${pages}-sahifa</i>\n━━━━━━━━━━━━━━━\n\n${rows
+          .map((m, i) => {
+            const meta = metaLine(m);
+            return `<b>${page * PAGE_SIZE + i + 1}.</b> ${icon(m.type)} <b>${esc(m.title)}</b>${meta ? `\n      <i>${meta}</i>` : ""}`;
+          })
+          .join("\n\n")}\n\n👇 <i>Kinoni tanlang — video shu chatga keladi</i>`;
+  const keyboard: any[][] = [];
+  for (let i = 0; i < rows.length; i += 2) {
+    keyboard.push(
+      rows.slice(i, i + 2).map((m, j) => ({
+        text: `${page * PAGE_SIZE + i + j + 1}. ${String(m.title).slice(0, 22)}`,
+        callback_data: `mv:${m.id}`,
+      })),
+    );
+  }
   const nav: any[] = [];
-  if (page > 0) nav.push({ text: "⬅️ Oldingi", callback_data: `br:${page - 1}:${genre}` });
-  if (page + 1 < pages) nav.push({ text: "Keyingi ➡️", callback_data: `br:${page + 1}:${genre}` });
+  if (page > 0) nav.push({ text: "◀️ Oldingi", callback_data: `br:${page - 1}:${genre}` });
+  if (page + 1 < pages) nav.push({ text: "Keyingi ▶️", callback_data: `br:${page + 1}:${genre}` });
   if (nav.length) keyboard.push(nav);
-  keyboard.push([{ text: "🏷 Janrlar", callback_data: "genres" }]);
+  keyboard.push([
+    { text: "🏷 Janrlar", callback_data: "genres" },
+    { text: "⭐ Top", callback_data: "br:0:top" },
+    { text: "🆕 Yangi", callback_data: "br:0:new" },
+  ]);
   return { text, keyboard };
 }
 
@@ -198,7 +245,35 @@ async function getTelegramAdmin(supabaseAdmin: any, chatId: number) {
   return isAdmin === true ? row : null;
 }
 
-/** Kutilayotgan videoni tanlangan kinoga biriktiradi. */
+const MOVIE_COLS =
+  "id, title, original_title, year, type, rating, genre, duration_minutes, description, poster_url, video_url, full_youtube_id, telegram_file_id";
+
+const movieKeyboard = (m: any) => ({
+  inline_keyboard: [
+    [
+      { text: "➕ To'plamga", url: `${SITE_URL}/movie/${m.id}?add=1` },
+      { text: "📤 Ulashish", url: `https://t.me/share/url?url=${encodeURIComponent(`https://t.me/KinozalX_bot?start=movie_${m.id}`)}&text=${encodeURIComponent(`🎬 ${m.title} — Kinozal'da tomosha qiling`)}` },
+    ],
+    [{ text: "🎬 Boshqa kinolar", callback_data: "br:0:" }],
+  ],
+});
+
+/** Botga yuklangan videoni (file_id) chatga yuboradi. */
+async function sendByFileId(chatId: number, m: any) {
+  const caption = movieCaption(m, 500);
+  await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
+  const r = await tgJson("sendVideo", {
+    chat_id: chatId, video: m.telegram_file_id, caption, parse_mode: "HTML",
+    supports_streaming: true, reply_markup: movieKeyboard(m),
+  });
+  if (r?.ok) return true;
+  const d = await tgJson("sendDocument", {
+    chat_id: chatId, document: m.telegram_file_id, caption, parse_mode: "HTML", reply_markup: movieKeyboard(m),
+  });
+  return Boolean(d?.ok);
+}
+
+/** Kutilayotgan videoni tanlangan kinoga biriktiradi va so'raganlarga darhol yuboradi. */
 async function attachVideo(supabaseAdmin: any, chatId: number, movieId: string) {
   const row = await getTelegramAdmin(supabaseAdmin, chatId);
   if (!row?.pending_file_id) {
@@ -208,14 +283,32 @@ async function attachVideo(supabaseAdmin: any, chatId: number, movieId: string) 
   const { data: mv, error } = await (supabaseAdmin.from("movies") as any)
     .update({ telegram_file_id: row.pending_file_id })
     .eq("id", movieId)
-    .select("title")
+    .select(MOVIE_COLS)
     .maybeSingle();
   await (supabaseAdmin.from("telegram_admins") as any).update({ pending_file_id: null }).eq("chat_id", chatId);
+  if (error || !mv) {
+    await sendMessage(chatId, "❌ Biriktirib bo'lmadi. Qayta urinib ko'ring.");
+    return;
+  }
+  const { data: reqs } = await (supabaseAdmin.from("telegram_movie_requests") as any)
+    .select("chat_id")
+    .eq("movie_id", movieId)
+    .limit(200);
+  let sent = 0;
+  for (const r of reqs ?? []) {
+    const cid = Number(r.chat_id);
+    await tg("sendMessage", {
+      chat_id: cid, parse_mode: "HTML",
+      text: `🎉 <b>Siz kutgan kino keldi!</b>\n${icon(mv.type)} ${esc(mv.title)}`,
+    });
+    if (await sendByFileId(cid, mv)) sent++;
+  }
+  await (supabaseAdmin.from("telegram_movie_requests") as any).delete().eq("movie_id", movieId);
   await sendMessage(
     chatId,
-    error || !mv
-      ? "❌ Biriktirib bo'lmadi. Qayta urinib ko'ring."
-      : `✅ Video <b>${mv.title}</b> kinosiga biriktirildi. Endi foydalanuvchilar bosganda darhol oladi.`,
+    `✅ <b>Video biriktirildi</b>\n${icon(mv.type)} ${esc(mv.title)}\n\n${
+      sent ? `📨 Kutayotgan ${sent} ta foydalanuvchiga yuborildi.\n` : ""
+    }Endi har kim bosganda video darhol keladi.`,
   );
 }
 
@@ -223,29 +316,17 @@ async function attachVideo(supabaseAdmin: any, chatId: number, movieId: string) 
 async function sendMovie(chatId: number, id: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: m } = await (supabaseAdmin.from("movies") as any)
-    .select("id, title, year, type, rating, description, poster_url, video_url, full_youtube_id, telegram_file_id")
+    .select(MOVIE_COLS)
     .eq("id", id)
     .maybeSingle();
   if (!m) return sendMessage(chatId, "😕 Bu kino topilmadi.");
-  const meta = metaLine(m);
-  const caption = `🎬 <b>${m.title}</b>${meta ? `\n${meta}` : ""}${
-    m.description ? `\n\n${String(m.description).slice(0, 700)}` : ""
-  }`;
+  const caption = movieCaption(m, 500);
 
   // 1) Botga avval yuklangan video (2 GB gacha) — darhol yuboriladi
-  if (m.telegram_file_id) {
-    await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
-    const r = await tgJson("sendVideo", {
-      chat_id: chatId, video: m.telegram_file_id, caption, parse_mode: "HTML", supports_streaming: true,
-    });
-    if (r?.ok) return;
-    const d = await tgJson("sendDocument", {
-      chat_id: chatId, document: m.telegram_file_id, caption, parse_mode: "HTML",
-    });
-    if (d?.ok) return;
-  }
+  if (m.telegram_file_id && (await sendByFileId(chatId, m))) return;
 
   // 2) Saytga yuklangan kichik video (≤45 MB) — botning o'zi yuklab yuboradi
+  let size = 0;
   if (m.video_url) {
     let url = String(m.video_url).trim();
     if (!/^https?:\/\//i.test(url)) {
@@ -255,7 +336,6 @@ async function sendMovie(chatId: number, id: string) {
       url = signed?.signedUrl ?? "";
     }
     if (url) {
-      let size = 0;
       try {
         const head = await fetch(url, { method: "HEAD" });
         size = Number(head.headers.get("content-length") ?? "0");
@@ -268,6 +348,7 @@ async function sendMovie(chatId: number, id: string) {
         if (size <= 20 * MB) {
           const r = await tgJson("sendVideo", {
             chat_id: chatId, video: url, caption, parse_mode: "HTML", supports_streaming: true,
+            reply_markup: movieKeyboard(m),
           });
           if (r?.ok) return rememberFileId(supabaseAdmin, m.id, r);
         }
@@ -277,26 +358,34 @@ async function sendMovie(chatId: number, id: string) {
     }
   }
 
-  if (m.full_youtube_id) {
+  if (m.full_youtube_id && !m.video_url) {
     await tg("sendMessage", {
       chat_id: chatId, parse_mode: "HTML",
-      text: `${caption}\n\n▶️ https://youtu.be/${m.full_youtube_id}`,
+      text: `${caption}\n\n▶️ <a href="https://youtu.be/${m.full_youtube_id}">YouTube'da tomosha qilish</a>`,
+      reply_markup: movieKeyboard(m),
     });
     return;
   }
 
-  // 3) Video hali botga yuklanmagan — adminlarga eslatma
-  await sendMoviePoster(
-    supabaseAdmin, chatId, m.poster_url,
-    `${caption}\n\n⏳ Bu kino tez orada shu yerga video bo'lib keladi.`,
+  // 3) Video katta (Telegram bot o'zi 50 MB dan kattasini yubora olmaydi) —
+  //    so'rovni eslab qolamiz: admin videoni botga tashlashi bilan avtomatik yuboriladi.
+  await (supabaseAdmin.from("telegram_movie_requests") as any).upsert(
+    { chat_id: chatId, movie_id: m.id },
+    { onConflict: "chat_id,movie_id" },
   );
+  const isAdmin = Boolean(await getTelegramAdmin(supabaseAdmin, chatId));
+  const sizeNote = size ? ` (${Math.round(size / 1024 / 1024)} MB)` : "";
+  const waitText = isAdmin
+    ? `\n\n🛠 <b>Admin uchun:</b> bu video${sizeNote} Telegram uchun katta, bot uni o'zi yubora olmaydi.\nVideo faylni shu chatga tashlang va izohiga <code>${esc(m.title)}</code> deb yozing — u kinoga biriktiriladi va kutayotganlarga darhol yuboriladi.`
+    : `\n\n⏳ <b>Video tayyorlanmoqda.</b>\nTayyor bo'lishi bilan shu chatga o'zim yuboraman — hech narsa qilishingiz shart emas. 🔔`;
+  await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, `${movieCaption(m, 260)}${waitText}`, movieKeyboard(m));
+  if (isAdmin) return;
   try {
     const { data: admins } = await (supabaseAdmin.from("telegram_admins") as any).select("chat_id").limit(20);
     for (const a of admins ?? []) {
-      if (Number(a.chat_id) === chatId) continue;
       await tg("sendMessage", {
         chat_id: a.chat_id, parse_mode: "HTML",
-        text: `🔔 Foydalanuvchi <b>${m.title}</b> kinosini so'radi, lekin video botga yuklanmagan.\nVideo faylni menga yuboring va izohiga kino nomini yozing.`,
+        text: `🔔 <b>Yangi so'rov</b>\n${icon(m.type)} <b>${esc(m.title)}</b> videosini kutishyapti${sizeNote}.\n\nVideo faylni menga yuboring va izohiga <code>${esc(m.title)}</code> deb yozing — kutayotganlarga avtomatik yuboraman.`,
       });
     }
   } catch {
@@ -450,7 +539,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
               await tg("editMessageText", {
                 chat_id: cbChat,
                 message_id: cbMsg,
-                text: "🏷 <b>Janrni tanlang</b>",
+                text: "🏷 <b>Janrni tanlang</b>\n<i>Qaysi janrdagi kinolarni ko'rmoqchisiz?</i>",
                 parse_mode: "HTML",
                 reply_markup: { inline_keyboard: await genresKeyboard() },
               });
@@ -593,11 +682,17 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
         if (!text || text === "/start" || text === "/help") {
           await sendMessage(
             chatId,
-            `🎬 <b>Kinozal botiga xush kelibsiz!</b>\n\nKino nomini yozing — men bazadan topib, to'g'ridan-to'g'ri tomosha qilish tugmasini yuboraman.\n\nMasalan: <code>Interstellar</code>\n\n🎞 /kino — kinolar\n🆕 /premyera — yangilar\n⭐ /top — eng yaxshilar\n📺 /serial — seriallar\n📹 /filmlar — videosi bor kinolar\n🎬 /kinolar — barcha kinolar (sahifalab)\n🏷 /janrlar — janr bo'yicha tanlash\n\n🔔 Yangi kino qo'shilsa, sizga xabar yuboraman.`,
+            `🍿 <b>KINOZAL</b> — kinolar shu yerda!\n\nSalom${message?.from?.first_name ? `, <b>${esc(message.from.first_name)}</b>` : ""}! 👋\nKino nomini yozing — topib, <b>videoni shu chatga</b> yuboraman.\n\n<blockquote>💡 Masalan: <code>Interstellar</code></blockquote>\n\n<b>Bo'limlar</b>\n🎞 /kino — barcha kinolar\n🆕 /premyera — eng yangilari\n⭐ /top — eng yuqori baholilar\n📺 /serial — seriallar\n🌸 /anime — anime\n🧸 /multfilm — multfilmlar\n🏷 /janrlar — janr bo'yicha\n\n🔔 <i>Yangi kino qo'shilsa, birinchi bo'lib sizga xabar beraman.</i>`,
             [
-              [{ text: "🎬 Kinolarni ko'rish", callback_data: "br:0:" }],
-              [{ text: "🏷 Janrlar", callback_data: "genres" }],
-              [{ text: "🍿 Kinozal saytiga o'tish", url: SITE_URL }],
+              [
+                { text: "⭐ Top kinolar", callback_data: "br:0:top" },
+                { text: "🆕 Premyeralar", callback_data: "br:0:new" },
+              ],
+              [
+                { text: "🎬 Barcha kinolar", callback_data: "br:0:" },
+                { text: "🏷 Janrlar", callback_data: "genres" },
+              ],
+              [{ text: "🌐 Kinozal sayti", url: SITE_URL }],
             ],
           );
           return Response.json({ ok: true });
@@ -619,7 +714,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
         if (/^\/(janrlar|janr)/i.test(text)) {
           await sendMessage(
             chatId,
-            "🏷 <b>Janrni tanlang</b>",
+            "🏷 <b>Janrni tanlang</b>\n<i>Qaysi janrdagi kinolarni ko'rmoqchisiz?</i>",
             (await genresKeyboard()) as InlineKeyboard,
           );
           return Response.json({ ok: true });
@@ -673,25 +768,24 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
         if (!data || data.length === 0) {
           await sendMessage(
             chatId,
-            `😕 <b>"${q}"</b> bo'yicha hech narsa topilmadi.\n\nBoshqa nom bilan urinib ko'ring.`,
+            `😕 <b>"${esc(q)}"</b> bo'yicha hech narsa topilmadi.\n\n💡 Nomni qisqaroq yoki boshqacha yozib ko'ring.`,
             [[{ text: "🔎 Saytda qidirish", url: `${SITE_URL}/search?title=${encodeURIComponent(q)}` }]],
           );
           return Response.json({ ok: true });
         }
 
-        const lines = data.map((m: any) => {
+        const lines = data.map((m: any, i: number) => {
           const meta = metaLine(m);
-          return `🎬 <b>${m.title}</b>${meta ? `\n${meta}` : ""}`;
+          return `<b>${i + 1}.</b> ${icon(m.type)} <b>${esc(m.title)}</b>${meta ? `\n      <i>${meta}</i>` : ""}`;
         });
 
-        const keyboard: InlineKeyboard = data.flatMap((m: any) => [
-          [{ text: `▶️ ${String(m.title).slice(0, 30)}`, callback_data: `mv:${m.id}` }],
-          [{ text: `➕ To'plamga qo'sh`, url: `${SITE_URL}/movie/${m.id}?add=1` }],
+        const keyboard: InlineKeyboard = data.map((m: any, i: number) => [
+          { text: `${i + 1}. ▶️ ${String(m.title).slice(0, 34)}`, callback_data: `mv:${m.id}` },
         ]);
 
         await sendMessage(
           chatId,
-          `🔎 <b>"${q}"</b> bo'yicha ${data.length} natija:\n\n${lines.join("\n\n")}\n\nTomosha qilish uchun pastdagi tugmani bosing 👇`,
+          `🔎 <b>"${esc(q)}"</b> — ${data.length} ta natija\n━━━━━━━━━━━━━━━\n\n${lines.join("\n\n")}\n\n👇 <i>Tanlang — video shu chatga keladi</i>`,
           keyboard,
         );
         return Response.json({ ok: true });

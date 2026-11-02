@@ -7,6 +7,8 @@ import { useAuth } from "@/hooks/useAuth";
 
 import { addMovie, MOVIE_TYPES } from "@/lib/movies.functions";
 import { SafeImage } from "@/components/SafeImage";
+import { DurationInput, GenrePicker } from "@/components/GenrePicker";
+import { splitMinutes, toMinutes } from "@/lib/time";
 
 /** Returns a clean URL, null when empty, or false when the value is not a usable image link. */
 function normalizeImageUrl(raw: string): string | null | false {
@@ -169,9 +171,12 @@ function AddPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Janrlar (vergul bilan)
+                Janrlar
               </label>
-              <input placeholder="Drama, Triller, Ekshn" {...field("genre")} />
+              <GenrePicker
+                value={form.genre.split(",").map((s) => s.trim()).filter(Boolean)}
+                onChange={(g) => setForm({ ...form, genre: g.join(", ") })}
+              />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Turi</label>
@@ -235,9 +240,14 @@ function AddPage() {
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Davomiyligi (daq)
+                Davomiyligi
               </label>
-              <input type="number" {...field("duration_minutes")} />
+              <DurationInput
+                {...splitMinutes(Number(form.duration_minutes) || 0)}
+                onChange={({ hours, minutes }) =>
+                  setForm({ ...form, duration_minutes: String(toMinutes(hours, minutes) ?? "") })
+                }
+              />
             </div>
           </div>
 

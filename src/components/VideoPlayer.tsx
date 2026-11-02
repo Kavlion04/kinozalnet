@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Gauge,
+  LoaderCircle,
   Maximize,
   Minimize,
   Pause,
@@ -56,6 +58,8 @@ export function VideoPlayer({
   const [resumeAt, setResumeAt] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [buffering, setBuffering] = useState(true);
+  const [speedOpen, setSpeedOpen] = useState(false);
   const hideTimer = useRef<number | null>(null);
 
   const pokeControls = useCallback(() => {
@@ -203,12 +207,27 @@ export function VideoPlayer({
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+        onLoadStart={() => setBuffering(true)}
+        onWaiting={() => setBuffering(true)}
+        onSeeking={() => setBuffering(true)}
+        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => setBuffering(false)}
+        onSeeked={() => setBuffering(false)}
         crossOrigin="anonymous"
       >
         {subs?.url && (
           <track kind="subtitles" srcLang="uz" label="O'zbekcha" src={subs.url} default={subsOn} />
         )}
       </video>
+
+      {(buffering || !video) && (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/30">
+          <div className="flex flex-col items-center gap-2 text-white">
+            <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
+            <span className="text-xs font-medium text-white/80">Yuklanmoqda...</span>
+          </div>
+        </div>
+      )}
 
       {resumeAt !== null && (
         <button
@@ -327,22 +346,41 @@ export function VideoPlayer({
                 <Subtitles className="h-4 w-4" />
               </button>
             )}
-            <select
-              value={speed}
-              aria-label="Tezlik"
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setSpeed(v);
-                if (ref.current) ref.current.playbackRate = v;
-              }}
-              className="rounded bg-white/10 px-1.5 py-1 text-xs"
-            >
-              {SPEEDS.map((s) => (
-                <option key={s} value={s} className="text-black">
-                  {s}x
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setSpeedOpen((o) => !o)}
+                aria-label="Tezlik"
+                className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1.5 text-xs font-semibold tabular-nums hover:bg-white/20"
+              >
+                <Gauge className="h-3.5 w-3.5" />
+                {speed}x
+              </button>
+              {speedOpen && (
+                <div className="absolute bottom-full right-0 mb-2 w-28 overflow-hidden rounded-xl border border-white/10 bg-black/90 py-1 shadow-2xl backdrop-blur">
+                  <p className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+                    Tezlik
+                  </p>
+                  {SPEEDS.map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => {
+                        setSpeed(sp);
+                        if (ref.current) ref.current.playbackRate = sp;
+                        setSpeedOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between px-3 py-1.5 text-sm hover:bg-white/10 ${
+                        sp === speed ? "text-primary" : "text-white"
+                      }`}
+                    >
+                      {sp === 1 ? "Oddiy" : `${sp}x`}
+                      {sp === speed && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button
               type="button"
               onClick={goFullscreen}

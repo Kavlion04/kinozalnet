@@ -287,6 +287,32 @@ export type Database = {
         }
         Relationships: []
       }
+      telegram_movie_requests: {
+        Row: {
+          chat_id: number
+          created_at: string
+          movie_id: string
+        }
+        Insert: {
+          chat_id: number
+          created_at?: string
+          movie_id: string
+        }
+        Update: {
+          chat_id?: number
+          created_at?: string
+          movie_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "telegram_movie_requests_movie_id_fkey"
+            columns: ["movie_id"]
+            isOneToOne: false
+            referencedRelation: "movies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       telegram_subscribers: {
         Row: {
           active: boolean

@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/time";
 import { useEffect } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useSuspenseQuery, queryOptions } from "@tanstack/react-query";
@@ -150,7 +151,7 @@ function MoviePage() {
                 {movie.year && <span className="text-muted-foreground">{movie.year}</span>}
                 {movie.duration_minutes && (
                   <span className="inline-flex items-center gap-1 text-muted-foreground">
-                    <Clock className="h-4 w-4" /> {movie.duration_minutes} daq
+                    <Clock className="h-4 w-4" /> {formatDuration(movie.duration_minutes)}
                   </span>
                 )}
               </div>
