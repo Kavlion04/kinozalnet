@@ -15,6 +15,13 @@
       "when": 1793642296151,
       "tag": "0001_telegram_movie_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793680321592,
+      "tag": "0002_series_episodes",
+      "breakpoints": true
     }
   ]
 }

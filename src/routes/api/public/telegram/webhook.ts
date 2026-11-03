@@ -312,6 +312,232 @@ async function attachVideo(supabaseAdmin: any, chatId: number, movieId: string) 
   );
 }
 
+// ===================== Seriallar: qismlar =====================
+
+const EP_PAGE = 30;
+const EP_COLS = "id, movie_id, season, episode_number, title, video_url, full_youtube_id, telegram_file_id";
+const epLabel = (e: any, multiSeason: boolean) =>
+  multiSeason ? `${e.season}-fasl ${e.episode_number}-qism` : `${e.episode_number}-qism`;
+
+async function loadEpisodes(supabaseAdmin: any, movieId: string) {
+  const { data } = await (supabaseAdmin.from("episodes") as any)
+    .select(EP_COLS)
+    .eq("movie_id", movieId)
+    .order("season")
+    .order("episode_number")
+    .limit(2000);
+  return (data ?? []) as any[];
+}
+
+function episodesKeyboard(m: any, eps: any[], page: number) {
+  const multi = new Set(eps.map((e) => e.season)).size > 1;
+  const pages = Math.max(1, Math.ceil(eps.length / EP_PAGE));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const slice = eps.slice(p * EP_PAGE, p * EP_PAGE + EP_PAGE);
+  const rows: any[][] = [];
+  const perRow = multi ? 2 : 4;
+  for (let i = 0; i < slice.length; i += perRow) {
+    rows.push(
+      slice.slice(i, i + perRow).map((e) => ({
+        text: `${e.telegram_file_id || e.video_url || e.full_youtube_id ? "▶️" : "⏳"} ${epLabel(e, multi)}`,
+        callback_data: `ep:${e.id}`,
+      })),
+    );
+  }
+  const nav: any[] = [];
+  if (p > 0) nav.push({ text: "◀️ Oldingi", callback_data: `eps:${m.id}:${p - 1}` });
+  if (pages > 1) nav.push({ text: `${p + 1}/${pages}`, callback_data: `eps:${m.id}:${p}` });
+  if (p + 1 < pages) nav.push({ text: "Keyingi ▶️", callback_data: `eps:${m.id}:${p + 1}` });
+  if (nav.length) rows.push(nav);
+  rows.push([
+    { text: "📤 Ulashish", url: `https://t.me/share/url?url=${encodeURIComponent(`https://t.me/KinozalX_bot?start=movie_${m.id}`)}&text=${encodeURIComponent(`📺 ${m.title} — Kinozal'da tomosha qiling`)}` },
+    { text: "🎬 Boshqa kinolar", callback_data: "br:0:" },
+  ]);
+  return { inline_keyboard: rows };
+}
+
+/** Serial kartochkasi: poster + qismlar tugmalari. */
+async function sendSeriesMenu(supabaseAdmin: any, chatId: number, m: any, eps: any[]) {
+  const text = `${movieCaption(m, 300)}\n\n📺 <b>${eps.length} ta qism</b> — ko'rmoqchi bo'lgan qismni tanlang 👇`;
+  await sendMoviePoster(supabaseAdmin, chatId, m.poster_url, text, episodesKeyboard(m, eps, 0));
+}
+
+function episodeKeyboard(m: any, eps: any[], idx: number) {
+  const multi = new Set(eps.map((e) => e.season)).size > 1;
+  const nav: any[] = [];
+  const prev = eps[idx - 1];
+  const next = eps[idx + 1];
+  if (prev) nav.push({ text: `⏮ ${epLabel(prev, multi)}`, callback_data: `ep:${prev.id}` });
+  if (next) nav.push({ text: `${epLabel(next, multi)} ⏭`, callback_data: `ep:${next.id}` });
+  const rows: any[][] = [];
+  if (nav.length) rows.push(nav);
+  rows.push([{ text: "📋 Barcha qismlar", callback_data: `eps:${m.id}:${Math.floor(idx / EP_PAGE)}:new` }]);
+  return { inline_keyboard: rows };
+}
+
+async function deliverFileId(chatId: number, fileId: string, caption: string, kb: any) {
+  await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
+  const r = await tgJson("sendVideo", {
+    chat_id: chatId, video: fileId, caption, parse_mode: "HTML", supports_streaming: true, reply_markup: kb,
+  });
+  if (r?.ok) return true;
+  const d = await tgJson("sendDocument", {
+    chat_id: chatId, document: fileId, caption, parse_mode: "HTML", reply_markup: kb,
+  });
+  return Boolean(d?.ok);
+}
+
+/** Bitta qismni chatga yuboradi. */
+async function sendEpisode(chatId: number, episodeId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: ep } = await (supabaseAdmin.from("episodes") as any)
+    .select(EP_COLS)
+    .eq("id", episodeId)
+    .maybeSingle();
+  if (!ep) return sendMessage(chatId, "😕 Bu qism topilmadi.");
+  const { data: m } = await (supabaseAdmin.from("movies") as any)
+    .select(MOVIE_COLS)
+    .eq("id", ep.movie_id)
+    .maybeSingle();
+  if (!m) return sendMessage(chatId, "😕 Serial topilmadi.");
+  const eps = await loadEpisodes(supabaseAdmin, m.id);
+  const idx = Math.max(0, eps.findIndex((e) => e.id === ep.id));
+  const multi = new Set(eps.map((e) => e.season)).size > 1;
+  const label = epLabel(ep, multi);
+  const caption = `${icon(m.type)} <b>${esc(m.title)}</b> — ${label}${ep.title ? `\n<i>${esc(ep.title)}</i>` : ""}\n\n🍿 <b>Kinozal</b> · @KinozalX_bot`;
+  const kb = episodeKeyboard(m, eps, idx);
+
+  if (ep.telegram_file_id && (await deliverFileId(chatId, ep.telegram_file_id, caption, kb))) return;
+
+  let size = 0;
+  if (ep.video_url) {
+    let url = String(ep.video_url).trim();
+    if (!/^https?:\/\//i.test(url)) {
+      const { data: signed } = await supabaseAdmin.storage
+        .from("media")
+        .createSignedUrl(url.replace(/^\/+/, ""), 60 * 60 * 6);
+      url = signed?.signedUrl ?? "";
+    }
+    if (url) {
+      try {
+        const head = await fetch(url, { method: "HEAD" });
+        size = Number(head.headers.get("content-length") ?? "0");
+      } catch {
+        size = 0;
+      }
+      const MB = 1024 * 1024;
+      if (size > 0 && size <= 45 * MB) {
+        await tg("sendChatAction", { chat_id: chatId, action: "upload_video" });
+        let r: any = null;
+        if (size <= 20 * MB) {
+          r = await tgJson("sendVideo", {
+            chat_id: chatId, video: url, caption, parse_mode: "HTML", supports_streaming: true, reply_markup: kb,
+          });
+        }
+        if (!r?.ok) r = await sendVideoFile(chatId, url, caption);
+        const fid = r?.result?.video?.file_id ?? r?.result?.document?.file_id;
+        if (r?.ok) {
+          if (fid) await (supabaseAdmin.from("episodes") as any).update({ telegram_file_id: fid }).eq("id", ep.id);
+          return;
+        }
+      }
+    }
+  }
+
+  if (ep.full_youtube_id && !ep.video_url) {
+    await tg("sendMessage", {
+      chat_id: chatId, parse_mode: "HTML",
+      text: `${caption}\n\n▶️ <a href="https://youtu.be/${ep.full_youtube_id}">YouTube'da tomosha qilish</a>`,
+      reply_markup: kb,
+    });
+    return;
+  }
+
+  await (supabaseAdmin.from("telegram_episode_requests") as any).upsert(
+    { chat_id: chatId, episode_id: ep.id },
+    { onConflict: "chat_id,episode_id" },
+  );
+  const hint = `${m.title} ${ep.season > 1 ? `S${ep.season}E${ep.episode_number}` : ep.episode_number}`;
+  const isAdmin = Boolean(await getTelegramAdmin(supabaseAdmin, chatId));
+  await tg("sendMessage", {
+    chat_id: chatId, parse_mode: "HTML", reply_markup: kb,
+    text: isAdmin
+      ? `${caption}\n\n🛠 <b>Admin uchun:</b> bu qism videosini shu chatga tashlang va izohiga <code>${esc(hint)}</code> deb yozing.`
+      : `${caption}\n\n⏳ <b>Bu qism tayyorlanmoqda.</b>\nTayyor bo'lishi bilan shu chatga o'zim yuboraman. 🔔`,
+  });
+  if (isAdmin) return;
+  try {
+    const { data: admins } = await (supabaseAdmin.from("telegram_admins") as any).select("chat_id").limit(20);
+    for (const a of admins ?? []) {
+      await tg("sendMessage", {
+        chat_id: a.chat_id, parse_mode: "HTML",
+        text: `🔔 <b>Yangi so'rov</b>\n📺 <b>${esc(m.title)}</b> — ${label} kutilmoqda.\n\nVideoni menga yuboring, izohiga <code>${esc(hint)}</code> deb yozing.`,
+      });
+    }
+  } catch {
+    /* ixtiyoriy */
+  }
+}
+
+/** Admin izohi "Nomi 2" yoki "Nomi S2E3" bo'lsa — videoni o'sha qismga biriktiradi (qism bo'lmasa yaratadi). */
+async function attachEpisodeFromCaption(supabaseAdmin: any, chatId: number, fileId: string, cap: string) {
+  let name = "";
+  let season = 1;
+  let num = 0;
+  const se = /^(.+?)[\s,.\-]+s(\d{1,3})\s*e(\d{1,4})$/i.exec(cap);
+  const plain = /^(.+?)[\s,.\-]+(\d{1,4})(?:\s*-?\s*(?:qism|qisim|seriya|seria|qsm|ep|episode))?$/i.exec(cap);
+  if (se) {
+    name = se[1]!.trim();
+    season = Number(se[2]);
+    num = Number(se[3]);
+  } else if (plain) {
+    name = plain[1]!.trim();
+    num = Number(plain[2]);
+  } else return false;
+  if (!name || num < 1) return false;
+
+  // Agar butun izoh bilan kino bor bo'lsa (masalan "Rambo 2" filmi) — bu qism emas
+  const { data: whole } = await (supabaseAdmin.from("movies") as any)
+    .select("id").ilike("title", cap).limit(1);
+  if (whole?.length) return false;
+
+  const { data: cands } = await (supabaseAdmin.from("movies") as any)
+    .select(MOVIE_COLS).ilike("title", `%${name}%`).limit(8);
+  const list = (cands ?? []) as any[];
+  const exact = list.filter((r) => String(r.title).toLowerCase() === name.toLowerCase());
+  const m = exact[0] ?? (list.length === 1 ? list[0] : null);
+  if (!m) return false;
+
+  const { data: ep, error } = await (supabaseAdmin.from("episodes") as any)
+    .upsert(
+      { movie_id: m.id, season, episode_number: num, telegram_file_id: fileId },
+      { onConflict: "movie_id,season,episode_number" },
+    )
+    .select(EP_COLS)
+    .single();
+  await (supabaseAdmin.from("telegram_admins") as any).update({ pending_file_id: null }).eq("chat_id", chatId);
+  if (error || !ep) {
+    await sendMessage(chatId, "❌ Qismni saqlab bo'lmadi. Qayta urinib ko'ring.");
+    return true;
+  }
+  const { data: reqs } = await (supabaseAdmin.from("telegram_episode_requests") as any)
+    .select("chat_id").eq("episode_id", ep.id).limit(200);
+  const eps = await loadEpisodes(supabaseAdmin, m.id);
+  const idx = Math.max(0, eps.findIndex((e) => e.id === ep.id));
+  const label = epLabel(ep, new Set(eps.map((e) => e.season)).size > 1);
+  let sent = 0;
+  for (const r of reqs ?? []) {
+    const cap2 = `🎉 <b>Siz kutgan qism keldi!</b>\n📺 <b>${esc(m.title)}</b> — ${label}`;
+    if (await deliverFileId(Number(r.chat_id), fileId, cap2, episodeKeyboard(m, eps, idx))) sent++;
+  }
+  await (supabaseAdmin.from("telegram_episode_requests") as any).delete().eq("episode_id", ep.id);
+  await sendMessage(
+    chatId,
+    `✅ <b>Qism saqlandi</b>\n📺 ${esc(m.title)} — ${label}\nJami: ${eps.length} ta qism.${sent ? `\n📨 Kutayotgan ${sent} kishiga yuborildi.` : ""}\n\nKeyingi qismni ham shunday yuboring: <code>${esc(m.title)} ${num + 1}</code>`,
+  );
+  return true;
+}
+
 /** Kinoni chatning o'ziga yuboradi — video fayl sifatida, alohida sahifasiz. */
 async function sendMovie(chatId: number, id: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -320,6 +546,11 @@ async function sendMovie(chatId: number, id: string) {
     .eq("id", id)
     .maybeSingle();
   if (!m) return sendMessage(chatId, "😕 Bu kino topilmadi.");
+
+  // Serial — qismlar ro'yxatini ko'rsatamiz
+  const eps = await loadEpisodes(supabaseAdmin, m.id);
+  if (eps.length > 0) return sendSeriesMenu(supabaseAdmin, chatId, m, eps);
+
   const caption = movieCaption(m, 500);
 
   // 1) Botga avval yuklangan video (2 GB gacha) — darhol yuboriladi
@@ -532,6 +763,23 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
           if (cbChat && cbMsg) {
             if (data.startsWith("mv:")) {
               await sendMovie(cbChat, data.slice(3));
+            } else if (data.startsWith("ep:")) {
+              await sendEpisode(cbChat, data.slice(3));
+            } else if (data.startsWith("eps:")) {
+              const [, movieId, pageStr, mode] = data.split(":");
+              const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+              const { data: mv } = await (supabaseAdmin.from("movies") as any)
+                .select(MOVIE_COLS).eq("id", movieId).maybeSingle();
+              if (mv) {
+                const eps = await loadEpisodes(supabaseAdmin, mv.id);
+                if (mode === "new") await sendSeriesMenu(supabaseAdmin, cbChat, mv, eps);
+                else
+                  await tg("editMessageReplyMarkup", {
+                    chat_id: cbChat,
+                    message_id: cbMsg,
+                    reply_markup: episodesKeyboard(mv, eps, Number(pageStr) || 0),
+                  });
+              }
             } else if (data.startsWith("att:")) {
               const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
               await attachVideo(supabaseAdmin, cbChat, data.slice(4));
@@ -602,7 +850,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
           );
           await sendMessage(
             chatId,
-            "✅ <b>Admin ulandi!</b>\n\nEndi menga video fayl yuboring (2 GB gacha) va izohiga kino nomini yozing — video shu kinoga biriktiriladi va foydalanuvchilar botda bosganda darhol oladi.",
+            "✅ <b>Admin ulandi!</b>\n\nEndi menga video fayl yuboring (2 GB gacha) va izohiga kino nomini yozing — video shu kinoga biriktiriladi va foydalanuvchilar botda bosganda darhol oladi.\n\n📺 <b>Serial qismi:</b> izohga nom va qism raqamini yozing, masalan <code>Cs 2</code> yoki <code>Cs S2E5</code> — qism avtomatik yaratiladi.",
           );
           return Response.json({ ok: true });
         }
@@ -622,6 +870,9 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
             .update({ pending_file_id: vid.file_id })
             .eq("chat_id", chatId);
           const cap = String(message?.caption ?? "").trim().slice(0, 100);
+          if (cap && (await attachEpisodeFromCaption(supabaseAdmin, chatId, vid.file_id, cap))) {
+            return Response.json({ ok: true });
+          }
           let rows: any[] = [];
           if (cap) {
             const { data } = await (supabaseAdmin.from("movies") as any)

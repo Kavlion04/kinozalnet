@@ -105,6 +105,56 @@ export type Database = {
           },
         ]
       }
+      episodes: {
+        Row: {
+          created_at: string
+          duration_minutes: number | null
+          episode_number: number
+          full_youtube_id: string | null
+          id: string
+          movie_id: string
+          season: number
+          subtitles_url: string | null
+          telegram_file_id: string | null
+          title: string | null
+          video_url: string | null
+        }
+        Insert: {
+          created_at?: string
+          duration_minutes?: number | null
+          episode_number: number
+          full_youtube_id?: string | null
+          id?: string
+          movie_id: string
+          season?: number
+          subtitles_url?: string | null
+          telegram_file_id?: string | null
+          title?: string | null
+          video_url?: string | null
+        }
+        Update: {
+          created_at?: string
+          duration_minutes?: number | null
+          episode_number?: number
+          full_youtube_id?: string | null
+          id?: string
+          movie_id?: string
+          season?: number
+          subtitles_url?: string | null
+          telegram_file_id?: string | null
+          title?: string | null
+          video_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "episodes_movie_id_fkey"
+            columns: ["movie_id"]
+            isOneToOne: false
+            referencedRelation: "movies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       favorites: {
         Row: {
           created_at: string
@@ -268,6 +318,32 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      telegram_episode_requests: {
+        Row: {
+          chat_id: number
+          created_at: string
+          episode_id: string
+        }
+        Insert: {
+          chat_id: number
+          created_at?: string
+          episode_id: string
+        }
+        Update: {
+          chat_id?: number
+          created_at?: string
+          episode_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "telegram_episode_requests_episode_id_fkey"
+            columns: ["episode_id"]
+            isOneToOne: false
+            referencedRelation: "episodes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       telegram_link_tokens: {
         Row: {

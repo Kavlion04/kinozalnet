@@ -4,6 +4,7 @@ import { useSuspenseQuery, queryOptions } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
+import { EpisodesSection } from "@/components/EpisodesSection";
 import { getMovie, type MovieDTO } from "@/lib/movies.functions";
 
 const movieQO = (id: string) =>
@@ -84,11 +85,12 @@ function WatchPage() {
             title={`${movie.title} — to'liq kino`}
             storageId={`movie:${movie.id}:full`}
           />
-        ) : (
-          <p className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
-            Bu kinoning videosi hali qo'shilmagan.
-          </p>
-        )}
+        ) : null}
+        <EpisodesSection
+          movieId={movie.id}
+          title={movie.title}
+          poster={movie.backdrop_url ?? movie.poster_url}
+        />
 
         {movie.description && (
           <p className="mt-4 text-sm leading-relaxed text-muted-foreground">{movie.description}</p>

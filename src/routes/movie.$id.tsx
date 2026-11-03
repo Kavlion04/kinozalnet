@@ -11,6 +11,7 @@ import { StarRating } from "@/components/StarRating";
 import { SimilarMovies } from "@/components/SimilarMovies";
 import { AddToPlaylist } from "@/components/AddToPlaylist";
 import { SafeImage } from "@/components/SafeImage";
+import { EpisodesSection } from "@/components/EpisodesSection";
 
 import { getMovie, type MovieDTO } from "@/lib/movies.functions";
 import { useFavorites } from "@/lib/favorites";
@@ -212,6 +213,12 @@ function MoviePage() {
               <StarRating movieId={movie.id} />
             </div>
           </div>
+
+          <EpisodesSection
+            movieId={movie.id}
+            title={movie.title}
+            poster={movie.backdrop_url ?? movie.poster_url}
+          />
 
           {movie.video_url && (
             <div className="mt-12">

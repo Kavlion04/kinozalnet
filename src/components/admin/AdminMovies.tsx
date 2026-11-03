@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { ListVideo, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { AdminEpisodes } from "@/components/admin/AdminEpisodes";
+import { uploadMediaResumable } from "@/lib/upload-media";
 import { supabase } from "@/integrations/supabase/client";
 import { SafeImage } from "@/components/SafeImage";
 import { DurationInput, GenrePicker } from "@/components/GenrePicker";
@@ -166,6 +168,7 @@ export function AdminMovies() {
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [q, setQ] = useState("");
+  const [openEps, setOpenEps] = useState<string | null>(null);
 
   const { data: movies = [] } = useQuery({
     queryKey: ["movies", { admin: true }],
@@ -230,74 +233,14 @@ export function AdminMovies() {
     }
 
     const fieldKey = kind === "video" ? "video_url" : "subtitles_url";
-    const safe = file.name.replace(/[^\w.-]+/g, "_");
-    let path = `${kind}/${Date.now()}-${safe}`;
-    const { Upload: TusUpload } = await import("tus-js-client");
-    const projectUrl = import.meta.env.VITE_SUPABASE_URL as string;
-    const ref = new URL(projectUrl).hostname.split(".")[0];
-    let lastPct = -1;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
     try {
-      await new Promise<void>((resolve, reject) => {
-        const up = new TusUpload(file, {
-          endpoint: `https://${ref}.storage.supabase.co/storage/v1/upload/resumable`,
-          retryDelays: [0, 2000, 5000, 10000, 20000, 30000, 60000],
-          headers: {
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
-            "x-upsert": "true",
-          },
-          // Katta fayl uzoq yuklanadi — har bo'lakdan oldin yangi kirish kalitini qo'yamiz
-          onBeforeRequest: async (req) => {
-            const { data: sess } = await supabase.auth.getSession();
-            const token = sess.session?.access_token;
-            if (token) req.setHeader("authorization", `Bearer ${token}`);
-          },
-          uploadDataDuringCreation: true,
-          removeFingerprintOnSuccess: true,
-          chunkSize: 6 * 1024 * 1024,
-          metadata: {
-            bucketName: "media",
-            objectName: path,
-            contentType: file.type || "application/octet-stream",
-            cacheControl: "3600",
-          },
-          onError: reject,
-          onProgress: (sent, total) => {
-            const pct = Math.floor((sent / total) * 100);
-            if (pct !== lastPct) {
-              lastPct = pct;
-              setProgress(pct);
-            }
-          },
-          onSuccess: () => resolve(),
-        });
-        void up.findPreviousUploads().then((prev) => {
-          if (prev.length) {
-            up.resumeFromPreviousUpload(prev[0]);
-            const prevName = prev[0].metadata?.objectName;
-            if (prevName) path = prevName;
-          }
-          up.start();
-        });
-      });
+      const path = await uploadMediaResumable(file, kind, setProgress);
+      setForm((f) => (f ? { ...f, [fieldKey]: path } : f));
     } catch (e) {
-      window.removeEventListener("beforeunload", warn);
+      setError((e as Error).message);
+    } finally {
       setBusy(null);
-      const msg = (e as Error).message || "";
-      setError(
-        /413|too large|exceeded/i.test(msg)
-          ? "Fayl juda katta (maksimum 5 GB)."
-          : `Yuklashda xato: ${msg.slice(0, 200)}. Qaytadan tanlang — to'xtagan joyidan davom etadi.`,
-      );
-      return;
     }
-    window.removeEventListener("beforeunload", warn);
-    setBusy(null);
-    setForm((f) => (f ? { ...f, [fieldKey]: path } : f));
   };
 
   const field = (k: keyof FormState) => ({
@@ -454,10 +397,8 @@ export function AdminMovies() {
 
       <ul className="space-y-2">
         {shown.map((m) => (
-          <li
-            key={m.id}
-            className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-3"
-          >
+          <li key={m.id} className="rounded-xl border border-border bg-card p-3">
+          <div className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3">
             <div className="h-16 w-12 shrink-0 overflow-hidden rounded-md">
               <SafeImage
                 src={m.poster_url}
@@ -474,6 +415,15 @@ export function AdminMovies() {
               </p>
             </div>
             <div className="flex shrink-0 gap-1">
+              <button
+                type="button"
+                onClick={() => setOpenEps((v) => (v === m.id ? null : m.id))}
+                aria-label="Qismlar"
+                title="Serial qismlari"
+                className={`rounded-lg border p-2 hover:bg-accent ${openEps === m.id ? "border-primary text-primary" : "border-border"}`}
+              >
+                <ListVideo className="h-4 w-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => setForm(fromMovie(m))}
@@ -493,6 +443,8 @@ export function AdminMovies() {
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
+          </div>
+          {openEps === m.id && <AdminEpisodes movieId={m.id} movieTitle={m.title} />}
           </li>
         ))}
       </ul>
