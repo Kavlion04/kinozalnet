@@ -57,7 +57,11 @@ export function VideoPlayer({
   const [speed, setSpeed] = useState(1);
   const [subsOn, setSubsOn] = useState(false);
   const [resumeAt, setResumeAt] = useState<number | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  // "native" — brauzer to'liq ekrani; "pseudo" — ruxsat bo'lmasa (masalan, iframe ichida) ekranni CSS bilan to'ldirish
+  const [fsMode, setFsMode] = useState<"none" | "native" | "pseudo">("none");
+  // Telefon yotiq holatga o'tmasa, videoni o'zimiz 90° buramiz
+  const [rotated, setRotated] = useState(false);
+  const isFullscreen = fsMode !== "none";
   const [controlsVisible, setControlsVisible] = useState(true);
   const [buffering, setBuffering] = useState(true);
   const [speedOpen, setSpeedOpen] = useState(false);
@@ -74,12 +78,10 @@ export function VideoPlayer({
 
   useEffect(() => {
     const onFs = () => {
-      const on = !!document.fullscreenElement;
-      setIsFullscreen(on);
-      // Telefonda to'liq ekranda yotiq holatga o'tkazish (qo'llab-quvvatlansa)
-      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-      if (on) o?.lock?.("landscape").catch(() => {});
-      else o?.unlock?.();
+      if (!document.fullscreenElement) {
+        setFsMode((m) => (m === "native" ? "none" : m));
+        setRotated(false);
+      }
     };
     document.addEventListener("fullscreenchange", onFs);
     return () => {
@@ -165,24 +167,63 @@ export function VideoPlayer({
     );
   }
 
-  const goFullscreen = () => {
+  const exitFs = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
+    setFsMode("none");
+    setRotated(false);
+  };
+
+  const goFullscreen = async () => {
     const vid = ref.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
-    const box = wrapRef.current as (HTMLDivElement & { requestFullscreen?: () => Promise<void> }) | null;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
+    const box = wrapRef.current;
+    if (isFullscreen) {
+      exitFs();
       return;
     }
     if (vid?.webkitEnterFullscreen && !document.fullscreenEnabled) {
-      // iOS Safari: element fullscreen unsupported — native video fullscreen
+      // iOS Safari: tizimning o'z pleyeri to'liq ekranda o'zi buriladi
       vid.webkitEnterFullscreen();
       return;
     }
-    if (box?.requestFullscreen) {
-      box.requestFullscreen().catch(() => vid?.webkitEnterFullscreen?.());
-    } else {
-      vid?.webkitEnterFullscreen?.();
+    let mode: "native" | "pseudo" = "pseudo";
+    try {
+      if (box?.requestFullscreen && document.fullscreenEnabled) {
+        await box.requestFullscreen({ navigationUI: "hide" });
+        mode = "native";
+      }
+    } catch {
+      mode = "pseudo";
+    }
+    setFsMode(mode);
+    const portrait = window.innerHeight > window.innerWidth;
+    if (!portrait) return;
+    try {
+      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (!o?.lock || mode !== "native") throw new Error("no lock");
+      await o.lock("landscape");
+    } catch {
+      setRotated(true);
     }
   };
+
+  // Telefon qo'lda yotqizilsa, CSS burishni o'chiramiz; pseudo rejimda sahifa aylanmasin
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onResize = () => {
+      if (window.innerWidth > window.innerHeight) setRotated(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && fsMode === "pseudo" && exitFs();
+    window.addEventListener("resize", onResize);
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [isFullscreen, fsMode]);
 
   return (
     <div>
@@ -190,11 +231,23 @@ export function VideoPlayer({
         ref={wrapRef}
         className={`group relative overflow-hidden bg-black ${
           isFullscreen
-            ? "flex h-full w-full items-center justify-center"
+            ? "fixed inset-0 z-[100] flex h-full w-full items-center justify-center"
             : "rounded-2xl border border-border shadow-[var(--shadow-poster)]"
         } ${
           controlsVisible ? "" : "cursor-none"
         }`}
+        style={
+          rotated
+            ? {
+                inset: "auto",
+                top: "50%",
+                left: "50%",
+                width: "100dvh",
+                height: "100dvw",
+                transform: "translate(-50%, -50%) rotate(90deg)",
+              }
+            : undefined
+        }
         onMouseMove={pokeControls}
         onTouchStart={pokeControls}
         onMouseEnter={pokeControls}
@@ -391,7 +444,7 @@ export function VideoPlayer({
             </div>
             <button
               type="button"
-              onClick={goFullscreen}
+              onClick={() => void goFullscreen()}
               aria-label="To'liq ekran"
               className="rounded p-2 hover:bg-white/10"
             >
