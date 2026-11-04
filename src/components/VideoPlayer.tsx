@@ -17,6 +17,7 @@ import { getMediaUrl } from "@/lib/media.functions";
 import { saveProgress } from "@/lib/user-data.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { PlayerExtras } from "@/components/PlayerExtras";
+import { useImageUrl } from "@/components/SafeImage";
 
 const fmt = (s: number) => {
   if (!Number.isFinite(s)) return "0:00";
@@ -44,6 +45,7 @@ export function VideoPlayer({
   poster?: string | null;
   title: string;
 }) {
+  const posterUrl = useImageUrl(poster);
   const key = `video-progress:${movieId}`;
   const { user } = useAuth();
   const ref = useRef<HTMLVideoElement>(null);
@@ -197,7 +199,7 @@ export function VideoPlayer({
       <video
         ref={ref}
         src={video?.url ?? undefined}
-        poster={poster ?? undefined}
+        poster={posterUrl}
         playsInline
         preload="metadata"
         controlsList="nodownload"
