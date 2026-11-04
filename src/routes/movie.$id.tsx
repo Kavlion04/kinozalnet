@@ -25,6 +25,8 @@ const movieQO = (id: string) =>
 
 export const Route = createFileRoute("/movie/$id")({
   loader: async ({ context, params }) => {
+    // Noto'g'ri manzillar (masalan, eski rasm yo'llari) xato emas, "topilmadi" bo'lsin.
+    if (!/^[0-9a-f-]{36}$/i.test(params.id)) throw notFound();
     const movie = await context.queryClient.ensureQueryData(movieQO(params.id));
     if (!movie) throw notFound();
     return { movie };
