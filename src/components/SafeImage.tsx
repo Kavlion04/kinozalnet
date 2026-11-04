@@ -102,3 +102,21 @@ export function SafeImage({
     />
   );
 }
+
+/** Rasm manzilini qaytaradi: https havola o'zi, storage yo'li esa imzolangan havolaga aylanadi. */
+export function useImageUrl(src?: string | null): string | undefined {
+  const raw = typeof src === "string" ? src.trim() : "";
+  const isHttp = /^https?:\/\//i.test(raw);
+  const storagePath = !isHttp && raw ? raw.replace(/^posters\/+/, "") : null;
+  const [resolved, setResolved] = useState<string | null>(null);
+  useEffect(() => {
+    setResolved(null);
+    if (!storagePath) return;
+    let alive = true;
+    void signPoster(storagePath).then((url) => alive && setResolved(url));
+    return () => {
+      alive = false;
+    };
+  }, [storagePath]);
+  return isHttp ? raw : (resolved ?? undefined);
+}

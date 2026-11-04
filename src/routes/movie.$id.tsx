@@ -25,6 +25,8 @@ const movieQO = (id: string) =>
 
 export const Route = createFileRoute("/movie/$id")({
   loader: async ({ context, params }) => {
+    // Noto'g'ri manzillar (masalan, eski rasm yo'llari) xato emas, "topilmadi" bo'lsin.
+    if (!/^[0-9a-f-]{36}$/i.test(params.id)) throw notFound();
     const movie = await context.queryClient.ensureQueryData(movieQO(params.id));
     if (!movie) throw notFound();
     return { movie };
@@ -40,7 +42,7 @@ export const Route = createFileRoute("/movie/$id")({
         { property: "og:description", content: m.description?.slice(0, 155) ?? "" },
         { property: "og:type", content: "video.movie" },
         { name: "twitter:card", content: "summary_large_image" },
-        ...(m.backdrop_url
+        ...(m.backdrop_url && /^https:\/\//.test(m.backdrop_url)
           ? [
               { property: "og:image", content: m.backdrop_url },
               { name: "twitter:image", content: m.backdrop_url },
@@ -56,7 +58,7 @@ export const Route = createFileRoute("/movie/$id")({
             "@type": "Movie",
             name: m.title,
             description: m.description ?? undefined,
-            image: m.poster_url ?? undefined,
+            image: m.poster_url && /^https:\/\//.test(m.poster_url) ? m.poster_url : undefined,
             dateCreated: m.year ? String(m.year) : undefined,
             genre: m.genre,
             url: `https://kinozalnet.lovable.app/movie/${m.id}`,

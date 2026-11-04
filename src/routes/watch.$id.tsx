@@ -16,6 +16,7 @@ const movieQO = (id: string) =>
 /** Yengil, to'liq ekranli pleyer — Telegram ichida (Mini App) ochiladi. */
 export const Route = createFileRoute("/watch/$id")({
   loader: async ({ context, params }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(params.id)) throw notFound();
     const movie = await context.queryClient.ensureQueryData(movieQO(params.id));
     if (!movie) throw notFound();
     return { movie };
