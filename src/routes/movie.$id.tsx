@@ -40,7 +40,7 @@ export const Route = createFileRoute("/movie/$id")({
         { property: "og:description", content: m.description?.slice(0, 155) ?? "" },
         { property: "og:type", content: "video.movie" },
         { name: "twitter:card", content: "summary_large_image" },
-        ...(m.backdrop_url
+        ...(m.backdrop_url && /^https:\/\//.test(m.backdrop_url)
           ? [
               { property: "og:image", content: m.backdrop_url },
               { name: "twitter:image", content: m.backdrop_url },
@@ -56,7 +56,7 @@ export const Route = createFileRoute("/movie/$id")({
             "@type": "Movie",
             name: m.title,
             description: m.description ?? undefined,
-            image: m.poster_url ?? undefined,
+            image: m.poster_url && /^https:\/\//.test(m.poster_url) ? m.poster_url : undefined,
             dateCreated: m.year ? String(m.year) : undefined,
             genre: m.genre,
             url: `https://kinozalnet.lovable.app/movie/${m.id}`,
