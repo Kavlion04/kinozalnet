@@ -11,3 +11,4 @@
 
 - Store private avatar object paths in `profiles.avatar_url` and resolve short-lived signed URLs in authenticated UI, so profile photos remain protected.
 - Series episodes live in `public.episodes` (one row per season/episode of a `movies` row); the site, admin panel and Telegram bot all read episodes from there, so a title with episodes is treated as a series everywhere.
+- Router uses setupRouterSsrQueryIntegration so loader-fetched query data hydrates on the client (prevents hydration mismatches and duplicate fetches).
