@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { routeTree } from "./routeTree.gen";
 import { PageLoader } from "./components/PageLoader";
 
@@ -20,6 +21,9 @@ export const getRouter = () => {
     defaultPendingMinMs: 300,
     defaultPendingComponent: PageLoader,
   });
+
+  // Server-loaded query data is sent to the browser, so pages don't refetch or flash skeletons.
+  setupRouterSsrQueryIntegration({ router, queryClient, wrapQueryClient: false });
 
   return router;
 };
