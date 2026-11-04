@@ -227,11 +227,11 @@ export function VideoPlayer({
       </video>
 
       {(buffering || !video) && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/30">
+        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 pb-16">
           <div className="flex flex-col items-center gap-2 text-white">
             <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
             <span className="px-6 text-center text-xs font-medium text-white/80">
-              Kino yuklanmoqda... Taxminan 2 daqiqa, ozroq kutib turing
+              Yuklanmoqda, ~2 daqiqa kuting...
             </span>
           </div>
         </div>
