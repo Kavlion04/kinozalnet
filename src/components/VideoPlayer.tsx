@@ -16,7 +16,6 @@ import {
 import { getMediaUrl } from "@/lib/media.functions";
 import { saveProgress } from "@/lib/user-data.functions";
 import { useAuth } from "@/hooks/useAuth";
-import { PlayerExtras } from "@/components/PlayerExtras";
 import { useImageUrl } from "@/components/SafeImage";
 
 const fmt = (s: number) => {
@@ -74,7 +73,14 @@ export function VideoPlayer({
   }, []);
 
   useEffect(() => {
-    const onFs = () => setIsFullscreen(!!document.fullscreenElement);
+    const onFs = () => {
+      const on = !!document.fullscreenElement;
+      setIsFullscreen(on);
+      // Telefonda to'liq ekranda yotiq holatga o'tkazish (qo'llab-quvvatlansa)
+      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (on) o?.lock?.("landscape").catch(() => {});
+      else o?.unlock?.();
+    };
     document.addEventListener("fullscreenchange", onFs);
     return () => {
       document.removeEventListener("fullscreenchange", onFs);
@@ -188,7 +194,11 @@ export function VideoPlayer({
     <div>
       <div
         ref={wrapRef}
-        className={`group relative overflow-hidden rounded-2xl border border-border bg-black shadow-[var(--shadow-poster)] ${
+        className={`group relative overflow-hidden bg-black ${
+          isFullscreen
+            ? "flex h-full w-full items-center justify-center"
+            : "rounded-2xl border border-border shadow-[var(--shadow-poster)]"
+        } ${
           controlsVisible ? "" : "cursor-none"
         }`}
         onMouseMove={pokeControls}
@@ -203,7 +213,7 @@ export function VideoPlayer({
         playsInline
         preload="metadata"
         controlsList="nodownload"
-        className="aspect-video w-full bg-black"
+        className={isFullscreen ? "h-full w-full bg-black object-contain" : "aspect-video w-full bg-black"}
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -226,7 +236,9 @@ export function VideoPlayer({
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/30">
           <div className="flex flex-col items-center gap-2 text-white">
             <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
-            <span className="text-xs font-medium text-white/80">Yuklanmoqda...</span>
+            <span className="px-6 text-center text-xs font-medium text-white/80">
+              Kino yuklanmoqda... Taxminan 2 daqiqa, ozroq kutib turing
+            </span>
           </div>
         </div>
       )}
@@ -395,7 +407,12 @@ export function VideoPlayer({
         </div>
       </div>
     </div>
-      <PlayerExtras onSeek={jumpTo} onFullscreen={goFullscreen} />
+      {(buffering || !video) && !playing && (
+        <p className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+          <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-primary" />
+          Kino yuklanishi 2 daqiqagacha vaqt talab etadi, iltimos ozroq kutib turing.
+        </p>
+      )}
     </div>
   );
 }
