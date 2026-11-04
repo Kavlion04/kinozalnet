@@ -195,6 +195,9 @@ export const addMovie = createServerFn({ method: "POST" })
         year: data.year ?? null,
         type: data.type ?? "Film",
         hasVideo: Boolean(data.video_url || data.full_youtube_id),
+        genre: (data as any).genre ?? [],
+        poster_url: (data as any).poster_url ?? null,
+        backdrop_url: (data as any).backdrop_url ?? null,
       });
     } catch (e) {
       console.error("Telegram broadcast failed", e);

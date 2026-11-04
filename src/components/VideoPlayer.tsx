@@ -165,12 +165,6 @@ export function VideoPlayer({
     );
   }
 
-  const jumpTo = (secs: number) => {
-    const el = ref.current;
-    if (!el) return;
-    el.currentTime = Math.max(0, el.duration ? Math.min(el.duration, secs) : secs);
-    void el.play();
-  };
   const goFullscreen = () => {
     const vid = ref.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     const box = wrapRef.current as (HTMLDivElement & { requestFullscreen?: () => Promise<void> }) | null;
