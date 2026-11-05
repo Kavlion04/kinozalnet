@@ -5,6 +5,8 @@ import { Flag, MessageSquare, X } from "lucide-react";
 import { listComments, addComment, type CommentDTO } from "@/lib/movies.functions";
 import { reportComment, REPORT_REASONS } from "@/lib/admin.functions";
 import { useHiddenComments } from "@/lib/playlists";
+import { useAuth } from "@/hooks/useAuth";
+import { getMyProfile } from "@/lib/user-data.functions";
 
 export function Comments({ movieId }: { movieId: string }) {
   const qc = useQueryClient();
@@ -15,6 +17,21 @@ export function Comments({ movieId }: { movieId: string }) {
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { hidden, hide } = useHiddenComments();
+  const { user } = useAuth();
+  const profileFn = useServerFn(getMyProfile);
+  const { data: profile } = useQuery({
+    queryKey: ["my-profile", user?.id],
+    queryFn: () => profileFn({}),
+    enabled: !!user,
+  });
+  const accountName = user
+    ? (profile?.tag ? `@${profile.tag}` : null) ||
+      profile?.display_name ||
+      (user.user_metadata?.full_name as string | undefined) ||
+      user.email?.split("@")[0] ||
+      ""
+    : "";
+  const effectiveNick = (accountName || nickname).slice(0, 40);
 
   const [reportFor, setReportFor] = useState<CommentDTO | null>(null);
   const [reason, setReason] = useState<string>(REPORT_REASONS[0]);
@@ -28,7 +45,7 @@ export function Comments({ movieId }: { movieId: string }) {
 
   const mutation = useMutation({
     mutationFn: () =>
-      add({ data: { movie_id: movieId, nickname: nickname.trim(), body: body.trim() } }),
+      add({ data: { movie_id: movieId, nickname: effectiveNick.trim(), body: body.trim() } }),
     onSuccess: () => {
       setBody("");
       setError(null);
@@ -58,12 +75,18 @@ export function Comments({ movieId }: { movieId: string }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!nickname.trim() || !body.trim()) return;
+          if (!effectiveNick.trim() || !body.trim()) return;
           mutation.mutate();
         }}
         className="rounded-2xl border border-border bg-card p-4"
       >
-        <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
+        {accountName && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            <span className="font-semibold text-foreground">{accountName}</span> nomidan yozasiz
+          </p>
+        )}
+        <div className={`grid gap-3 ${accountName ? "" : "sm:grid-cols-[200px_1fr]"}`}>
+          {!accountName && (
           <input
             required
             maxLength={40}
@@ -72,6 +95,7 @@ export function Comments({ movieId }: { movieId: string }) {
             onChange={(e) => setNickname(e.target.value)}
             className="rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus:border-primary"
           />
+          )}
           <textarea
             required
             rows={3}

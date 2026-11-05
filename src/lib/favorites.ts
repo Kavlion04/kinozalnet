@@ -3,6 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { listMyFavorites, toggleFavorite } from "./user-data.functions";
 
 const KEY = "kino_favorites_v1";
+// Sync account favorites only once per signed-in user per page load, and
+// never resurrect ids the user removed meanwhile.
+let syncedUser: string | null = null;
+const removed = new Set<string>();
 
 function read(): string[] {
   if (typeof window === "undefined") return [];
@@ -36,9 +40,11 @@ export function useFavorites() {
     let cancelled = false;
     void supabase.auth.getSession().then(async ({ data }) => {
       if (!data.session || cancelled) return;
+      if (syncedUser === data.session.user.id) return;
+      syncedUser = data.session.user.id;
       try {
         const rows = (await listMyFavorites({})) as { movie_id: string }[];
-        const remote = rows.map((r) => r.movie_id);
+        const remote = rows.map((r) => r.movie_id).filter((id) => !removed.has(id));
         const local = read();
         const merged = Array.from(new Set([...local, ...remote]));
         const missing = local.filter((id) => !remote.includes(id));
@@ -65,6 +71,8 @@ export function useFavorites() {
     const cur = read();
     const on = !cur.includes(id);
     const next = on ? [...cur, id] : cur.filter((x) => x !== id);
+    if (on) removed.delete(id);
+    else removed.add(id);
     write(next);
     // Mirror the change into the account when signed in.
     void supabase.auth.getSession().then(({ data }) => {
