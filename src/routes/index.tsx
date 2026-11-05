@@ -108,22 +108,24 @@ function Home() {
 
 
       <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <SearchAutosuggest
-              value={search.q}
-              onChange={(v) => update({ q: v })}
-              className="flex-1"
-            />
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <SlidersHorizontal className="h-4 w-4 text-muted-foreground" />
+        <div className="rounded-2xl border border-border bg-gradient-to-br from-card to-secondary/40 p-3 shadow-lg sm:p-4">
+          <SearchAutosuggest
+            value={search.q}
+            onChange={(v) => update({ q: v })}
+            className="w-full"
+          />
+          <div className="mt-3 flex items-center gap-2">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+              <SlidersHorizontal className="h-4 w-4" />
+            </span>
+            <div className="grid flex-1 grid-cols-3 gap-2 text-sm">
               <AppSelect
                 value={search.genre}
                 onChange={(v) => update({ genre: v })}
-                allLabel="Barcha janr"
+                allLabel="Janr"
                 ariaLabel="Janr"
                 options={genres.map((g) => ({ value: g, label: g }))}
-                className="w-36"
+                className="w-full"
               />
               <AppSelect
                 value={search.year ? String(search.year) : ""}
@@ -131,7 +133,7 @@ function Home() {
                 allLabel="Yil"
                 ariaLabel="Yil"
                 options={years.map((y) => ({ value: String(y), label: String(y) }))}
-                className="w-28"
+                className="w-full"
               />
               <AppSelect
                 value={search.sort}
@@ -142,7 +144,7 @@ function Home() {
                   { value: "year", label: "Yangi" },
                   { value: "title", label: "A-Z" },
                 ]}
-                className="w-32"
+                className="w-full"
               />
             </div>
           </div>

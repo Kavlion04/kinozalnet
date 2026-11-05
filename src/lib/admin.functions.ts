@@ -292,3 +292,35 @@ export const setUserRole = createServerFn({ method: "POST" })
     }
     return { ok: true };
   });
+
+export type AdminCommentDTO = {
+  id: string;
+  movie_id: string;
+  movie_title: string | null;
+  nickname: string;
+  body: string;
+  created_at: string;
+  status: CommentStatus;
+  report_count: number;
+};
+
+/** All comments (any status) for admins. */
+export const listAllComments = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AdminCommentDTO[]> => {
+    await assertAdmin(context as any);
+    const sb = context.supabase as any;
+    const { data: rows, error } = await sb
+      .from("comments")
+      .select("id, movie_id, nickname, body, created_at, status, report_count")
+      .order("created_at", { ascending: false })
+      .limit(500);
+    if (error) throw new Error(error.message);
+    const ids = Array.from(new Set((rows ?? []).map((r: any) => r.movie_id)));
+    const titles = new Map<string, string>();
+    if (ids.length) {
+      const { data: movies } = await sb.from("movies").select("id, title").in("id", ids);
+      (movies ?? []).forEach((m: any) => titles.set(m.id, m.title));
+    }
+    return (rows ?? []).map((r: any) => ({ ...r, movie_title: titles.get(r.movie_id) ?? null }));
+  });

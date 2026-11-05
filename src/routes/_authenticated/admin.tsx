@@ -7,6 +7,7 @@ import { Navbar } from "@/components/Navbar";
 import { AdminMovies } from "@/components/admin/AdminMovies";
 import { AdminGenres } from "@/components/admin/AdminGenres";
 import { AdminUsers } from "@/components/admin/AdminUsers";
+import { AdminComments } from "@/components/admin/AdminComments";
 import { AdminStats } from "@/components/admin/AdminStats";
 import { AdminTelegram } from "@/components/admin/AdminTelegram";
 import { supabase } from "@/integrations/supabase/client";
@@ -55,7 +56,7 @@ function AdminPage() {
   const setRep = useServerFn(setReportStatus);
   const delComment = useServerFn(deleteComment);
   const [tab, setTab] = useState<"open" | "reviewed" | "all">("open");
-  const [section, setSection] = useState<"stats" | "reports" | "movies" | "genres" | "users">(
+  const [section, setSection] = useState<"stats" | "reports" | "comments" | "movies" | "genres" | "users">(
     "stats",
   );
 
@@ -169,6 +170,7 @@ function AdminPage() {
             [
               ["stats", "Statistika"],
               ["reports", "Shikoyatlar"],
+              ["comments", "Izohlar"],
               ["movies", "Kinolar"],
               ["genres", "Janrlar"],
               ["users", "Foydalanuvchilar"],
@@ -197,6 +199,7 @@ function AdminPage() {
         )}
         {section === "genres" && <AdminGenres />}
         {section === "users" && <AdminUsers />}
+        {section === "comments" && <AdminComments />}
 
         {section === "reports" && (
           <>
