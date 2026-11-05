@@ -14,6 +14,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      banned_words: {
+        Row: {
+          created_at: string
+          id: string
+          word: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          word: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          word?: string
+        }
+        Relationships: []
+      }
       comment_reports: {
         Row: {
           comment_id: string
@@ -58,6 +76,33 @@ export type Database = {
           },
         ]
       }
+      comment_strikes: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          matched_word: string
+          movie_id: string | null
+          user_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          matched_word: string
+          movie_id?: string | null
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          matched_word?: string
+          movie_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       comments: {
         Row: {
           body: string
@@ -70,6 +115,7 @@ export type Database = {
           nickname: string
           report_count: number
           status: Database["public"]["Enums"]["comment_status"]
+          user_id: string | null
         }
         Insert: {
           body: string
@@ -82,6 +128,7 @@ export type Database = {
           nickname: string
           report_count?: number
           status?: Database["public"]["Enums"]["comment_status"]
+          user_id?: string | null
         }
         Update: {
           body?: string
@@ -94,6 +141,7 @@ export type Database = {
           nickname?: string
           report_count?: number
           status?: Database["public"]["Enums"]["comment_status"]
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -268,6 +316,33 @@ export type Database = {
           type?: string
           video_url?: string | null
           year?: number | null
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string | null
+          created_at: string
+          id: string
+          read: boolean
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          read?: boolean
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          read?: boolean
+          title?: string
+          user_id?: string
         }
         Relationships: []
       }
