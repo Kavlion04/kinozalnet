@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Flag, MessageSquare, X } from "lucide-react";
-import { listComments, addComment, type CommentDTO } from "@/lib/movies.functions";
+import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { postComment, getMyCommentStatus } from "@/lib/moderation.functions";
+import { listComments, type CommentDTO } from "@/lib/movies.functions";
 import { reportComment, REPORT_REASONS } from "@/lib/admin.functions";
 import { useHiddenComments } from "@/lib/playlists";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,13 +15,14 @@ import { getMyProfile } from "@/lib/user-data.functions";
 export function Comments({ movieId }: { movieId: string }) {
   const qc = useQueryClient();
   const list = useServerFn(listComments);
-  const add = useServerFn(addComment);
+  const add = useServerFn(postComment);
+  const statusFn = useServerFn(getMyCommentStatus);
   const report = useServerFn(reportComment);
-  const [nickname, setNickname] = useState("");
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { hidden, hide } = useHiddenComments();
   const { user } = useAuth();
+  const status = useQuery({ queryKey: ["comment-status", user?.id], queryFn: () => statusFn({}), enabled: !!user });
   const profileFn = useServerFn(getMyProfile);
   const { data: profile } = useQuery({
     queryKey: ["my-profile", user?.id],
@@ -31,7 +36,6 @@ export function Comments({ movieId }: { movieId: string }) {
       user.email?.split("@")[0] ||
       ""
     : "";
-  const effectiveNick = (accountName || nickname).slice(0, 40);
 
   const [reportFor, setReportFor] = useState<CommentDTO | null>(null);
   const [reason, setReason] = useState<string>(REPORT_REASONS[0]);
@@ -45,10 +49,19 @@ export function Comments({ movieId }: { movieId: string }) {
 
   const mutation = useMutation({
     mutationFn: () =>
-      add({ data: { movie_id: movieId, nickname: effectiveNick.trim(), body: body.trim() } }),
-    onSuccess: () => {
-      setBody("");
-      setError(null);
+      add({ data: { movie_id: movieId, body: body.trim() } }),
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ["comment-status"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+      qc.invalidateQueries({ queryKey: ["comment-offenders"] });
+      if (!result.ok) {
+        const message = result.blocked ? "3 ta ogohlantirish: siz uchun izoh yozish bloklangan." : `Haqoratli izoh yuborilmadi. Ogohlantirish ${result.strikes}/3.`;
+        setError(message);
+        // The stored notification displays the same warning at the top.
+        return;
+      }
+      setBody(""); setError(null);
+      toast.success("Izoh yuborildi");
       qc.invalidateQueries({ queryKey: ["comments", movieId] });
     },
     onError: (e: Error) => setError(e.message),
@@ -72,10 +85,10 @@ export function Comments({ movieId }: { movieId: string }) {
         <span className="text-sm text-muted-foreground">({comments.length})</span>
       </h2>
 
-      <form
+      {!user ? <Button asChild variant="outline"><Link to="/auth">Izoh yozish uchun kiring</Link></Button> : status.data?.blocked ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">3 marta haqorat ishlatilgani uchun izoh yozish bloklangan.</p> : <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!effectiveNick.trim() || !body.trim()) return;
+          if (!body.trim() || !status.data || status.data.blocked) return;
           mutation.mutate();
         }}
         className="rounded-2xl border border-border bg-card p-4"
@@ -85,17 +98,7 @@ export function Comments({ movieId }: { movieId: string }) {
             <span className="font-semibold text-foreground">{accountName}</span> nomidan yozasiz
           </p>
         )}
-        <div className={`grid gap-3 ${accountName ? "" : "sm:grid-cols-[200px_1fr]"}`}>
-          {!accountName && (
-          <input
-            required
-            maxLength={40}
-            placeholder="Ismingiz"
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            className="rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus:border-primary"
-          />
-          )}
+        <div className="grid gap-3">
           <textarea
             required
             rows={3}
@@ -107,16 +110,17 @@ export function Comments({ movieId }: { movieId: string }) {
           />
         </div>
         {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+        {status.error && <p role="alert" className="mt-2 text-sm text-destructive">{status.error.message}</p>}
+        {!!status.data?.strikes && <p className="mt-2 text-sm text-destructive">Ogohlantirishlar: {status.data.strikes}/3</p>}
         <div className="mt-3 flex justify-end">
-          <button
+          <Button
             type="submit"
-            disabled={mutation.isPending}
-            className="rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+            disabled={mutation.isPending || !status.data}
           >
             {mutation.isPending ? "Yuborilmoqda..." : "Yuborish"}
-          </button>
+          </Button>
         </div>
-      </form>
+      </form>}
 
       <ul className="mt-6 space-y-3">
         {comments

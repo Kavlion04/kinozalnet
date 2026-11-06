@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   Film,
+  Bell,
   Heart,
   ListMusic,
   LogIn,
@@ -14,12 +15,15 @@ import {
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import { useNotifications } from "@/hooks/useNotifications";
 
 const linkBase =
   "flex items-center gap-2 rounded-full px-3 py-2 text-muted-foreground transition hover:bg-secondary hover:text-foreground";
 
 export function Navbar() {
   const { user, isAdmin } = useAuth();
+  const { data: notifications = [] } = useNotifications();
+  const unread = notifications.filter((n) => !n.read).length;
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -71,6 +75,12 @@ export function Navbar() {
         </Link>
       )}
       {user && (
+        <Link to="/notifications" onClick={() => setOpen(false)} className={linkBase} activeProps={{ className: "text-foreground bg-secondary" }}>
+          <Bell className="h-4 w-4 shrink-0" /><span>Bildirishnomalar</span>
+          {unread > 0 && <span className="rounded-full bg-destructive px-1.5 text-xs text-destructive-foreground">{unread}</span>}
+        </Link>
+      )}
+      {user && (
         <Link
           to="/profile"
           onClick={() => setOpen(false)}
@@ -118,10 +128,10 @@ export function Navbar() {
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden items-center gap-1 text-sm lg:flex">{items}</nav>
+        <nav className="hidden items-center gap-1 text-sm xl:flex">{items}</nav>
 
         {/* Mobile actions */}
-        <div className="flex items-center gap-1 lg:hidden">
+        <div className="flex items-center gap-1 xl:hidden">
           <Link
             to="/search"
             search={{ q: "", type: "", genre: "", sort: "rating" }}
@@ -143,7 +153,7 @@ export function Navbar() {
       </div>
 
       {open && (
-        <div className="lg:hidden">
+        <div className="xl:hidden">
           <button
             type="button"
             aria-label="Yopish"

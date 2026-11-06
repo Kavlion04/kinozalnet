@@ -270,22 +270,3 @@ export const listComments = createServerFn({ method: "GET" })
     return (rows ?? []) as CommentDTO[];
   });
 
-export const addComment = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        movie_id: z.string().uuid(),
-        nickname: z.string().trim().min(1).max(40),
-        body: z.string().trim().min(1).max(2000),
-      })
-      .parse(input),
-  )
-  .handler(async ({ data }): Promise<CommentDTO> => {
-    const sb = serverClient();
-    const { data: row, error } = await (sb.from("comments") as any)
-      .insert(data)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-    return row as CommentDTO;
-  });

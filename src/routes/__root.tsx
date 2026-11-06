@@ -14,6 +14,8 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { OfflineModal } from "@/components/OfflineModal";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { Toaster } from "@/components/ui/sonner";
+import { NotificationAlerts } from "@/components/NotificationAlerts";
 
 function NotFoundComponent() {
   return (
@@ -100,16 +102,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Kinolarni qidiring, janrlar bo'yicha filtrlang, treylerlarni ko'ring va sevimli filmlar ro'yxatini yarating.",
       },
-      {
-        property: "og:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/ae62b8fc-60c7-4994-950f-88121664ec8c/id-preview-31d8fb88--3ff92ac6-9a14-4dec-bea8-5be1681bd51a.lovable.app-1784708810645.png",
-      },
-      {
-        name: "twitter:image",
-        content:
-          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/ae62b8fc-60c7-4994-950f-88121664ec8c/id-preview-31d8fb88--3ff92ac6-9a14-4dec-bea8-5be1681bd51a.lovable.app-1784708810645.png",
-      },
       { name: "twitter:card", content: "summary_large_image" },
       { property: "og:type", content: "website" },
     ],
@@ -165,6 +157,8 @@ function RootComponent() {
       <Outlet />
       <OfflineModal />
       <InstallPrompt />
+      <Toaster position="top-center" closeButton />
+      <NotificationAlerts />
     </QueryClientProvider>
   );
 }

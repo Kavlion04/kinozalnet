@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { findBannedWord, STRIKE_LIMIT } from "./profanity";
+import { findBannedWord, isCommentBlocked } from "./profanity";
 
 async function assertAdmin(context: any) {
   const { data } = await context.supabase.rpc("has_role", {
@@ -23,72 +23,37 @@ export const postComment = createServerFn({ method: "POST" })
     z
       .object({
         movie_id: z.string().uuid(),
-        nickname: z.string().trim().min(1).max(40),
         body: z.string().trim().min(1).max(2000),
       })
       .parse(input),
   )
   .handler(async ({ data, context }): Promise<PostCommentResult> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const sb = supabaseAdmin as any;
-    const { count } = await sb
-      .from("comment_strikes")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", context.userId);
-    const strikes = count ?? 0;
-    if (strikes >= STRIKE_LIMIT) return { ok: false, blocked: true, strikes };
-
-    const { data: words } = await sb.from("banned_words").select("word");
-    const hit = findBannedWord(
-      `${data.nickname} ${data.body}`,
-      (words ?? []).map((w: any) => w.word),
-    );
-    if (hit) {
-      const n = strikes + 1;
-      const blocked = n >= STRIKE_LIMIT;
-      await sb.from("comment_strikes").insert({
-        user_id: context.userId,
-        movie_id: data.movie_id,
-        body: data.body,
-        matched_word: hit,
-      });
-      const notes: any[] = [
-        {
-          user_id: context.userId,
-          title: blocked ? "Izoh yozish bloklandi" : "Haqoratli so'z aniqlandi",
-          body: blocked
-            ? `Siz ${STRIKE_LIMIT} marta haqoratli so'z ishlatdingiz. Endi izoh yoza olmaysiz.`
-            : `Izohingiz yuborilmadi. Ogohlantirish ${n}/${STRIKE_LIMIT}. ${STRIKE_LIMIT} martadan keyin izoh yozish yopiladi.`,
-        },
-      ];
-      const { data: admins } = await sb.from("user_roles").select("user_id").eq("role", "admin");
-      for (const a of admins ?? []) {
-        notes.push({
-          user_id: a.user_id,
-          title: "Haqoratli izoh urinishi",
-          body: `"${data.nickname}" «${hit}» so'zini ishlatdi (${n}/${STRIKE_LIMIT})${blocked ? " — bloklandi" : ""}.`,
-        });
-      }
-      await sb.from("notifications").insert(notes);
-      return { ok: false, offense: true, strikes: n, blocked };
-    }
-
-    const { error } = await sb
-      .from("comments")
-      .insert({ ...data, user_id: context.userId });
-    if (error) throw new Error(error.message);
-    return { ok: true };
+    const { data: profile, error: profileError } = await context.supabase
+      .from("profiles").select("display_name, tag").eq("id", context.userId).maybeSingle();
+    if (profileError) throw new Error("Profilni tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
+    const nickname = (profile?.tag ? `@${profile.tag}` : profile?.display_name || "Foydalanuvchi").slice(0, 40);
+    const { data: words, error: wordsError } = await supabaseAdmin.from("banned_words").select("word");
+    if (wordsError) throw new Error("Izohni tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
+    const hit = findBannedWord(data.body, (words ?? []).map((w) => w.word));
+    const { data: result, error } = await supabaseAdmin.rpc("submit_moderated_comment", {
+      p_user_id: context.userId, p_movie_id: data.movie_id,
+      p_nickname: nickname, p_body: data.body, p_matched_word: hit ?? undefined,
+    });
+    if (error) throw new Error("Izoh yuborilmadi. Qayta urinib ko‘ring.");
+    return result as PostCommentResult;
   });
 
 export const getMyCommentStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { count } = await (context.supabase as any)
+    const { count, error } = await (context.supabase as any)
       .from("comment_strikes")
       .select("id", { count: "exact", head: true })
       .eq("user_id", context.userId);
+    if (error) throw new Error("Ogohlantirishlarni yuklab bo‘lmadi.");
     const strikes = count ?? 0;
-    return { strikes, blocked: strikes >= STRIKE_LIMIT };
+    return { strikes, blocked: isCommentBlocked(strikes) };
   });
 
 export type NotificationDTO = {
@@ -102,23 +67,25 @@ export type NotificationDTO = {
 export const listMyNotifications = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<NotificationDTO[]> => {
-    const { data } = await (context.supabase as any)
+    const { data, error } = await (context.supabase as any)
       .from("notifications")
       .select("id, title, body, read, created_at")
       .eq("user_id", context.userId)
       .order("created_at", { ascending: false })
       .limit(50);
+    if (error) throw new Error("Bildirishnomalarni yuklab bo‘lmadi.");
     return data ?? [];
   });
 
 export const markNotificationsRead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await (context.supabase as any)
+    const { error } = await (context.supabase as any)
       .from("notifications")
       .update({ read: true })
       .eq("user_id", context.userId)
       .eq("read", false);
+    if (error) throw new Error("Bildirishnomalarni yangilab bo‘lmadi.");
     return { ok: true as const };
   });
 
@@ -126,10 +93,11 @@ export const listBannedWords = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context);
-    const { data } = await (context.supabase as any)
+    const { data, error } = await (context.supabase as any)
       .from("banned_words")
       .select("id, word")
       .order("word");
+    if (error) throw new Error("So‘zlarni yuklab bo‘lmadi.");
     return (data ?? []) as { id: string; word: string }[];
   });
 
@@ -151,7 +119,8 @@ export const removeBannedWord = createServerFn({ method: "POST" })
   .validator((i: unknown) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
-    await (context.supabase as any).from("banned_words").delete().eq("id", data.id);
+    const { error } = await (context.supabase as any).from("banned_words").delete().eq("id", data.id);
+    if (error) throw new Error("So‘zni o‘chirib bo‘lmadi.");
     return { ok: true as const };
   });
 
@@ -162,11 +131,12 @@ export const listOffenders = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<OffenderDTO[]> => {
     await assertAdmin(context);
     const sb = context.supabase as any;
-    const { data } = await sb
+    const { data, error } = await sb
       .from("comment_strikes")
       .select("user_id, created_at")
       .order("created_at", { ascending: false })
       .limit(1000);
+    if (error) throw new Error("Ogohlantirishlarni yuklab bo‘lmadi.");
     const map = new Map<string, OffenderDTO>();
     for (const r of data ?? []) {
       const cur = map.get(r.user_id);
@@ -175,7 +145,8 @@ export const listOffenders = createServerFn({ method: "GET" })
     }
     const ids = [...map.keys()];
     if (ids.length) {
-      const { data: profs } = await sb.from("profiles").select("id, display_name, tag").in("id", ids);
+      const { data: profs, error: profileError } = await sb.from("profiles").select("id, display_name, tag").in("id", ids);
+      if (profileError) throw new Error("Foydalanuvchilarni yuklab bo‘lmadi.");
       for (const p of profs ?? []) {
         const o = map.get(p.id);
         if (o) o.name = p.tag ? `@${p.tag}` : p.display_name;
@@ -184,12 +155,3 @@ export const listOffenders = createServerFn({ method: "GET" })
     return [...map.values()];
   });
 
-/** Admin: forgive a user (clear strikes, unblock). */
-export const resetStrikes = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((i: unknown) => z.object({ user_id: z.string().uuid() }).parse(i))
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
-    await (context.supabase as any).from("comment_strikes").delete().eq("user_id", data.user_id);
-    return { ok: true as const };
-  });
