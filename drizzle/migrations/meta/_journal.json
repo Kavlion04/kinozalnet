@@ -29,6 +29,13 @@
       "when": 1793884783812,
       "tag": "0003_profanity_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793940678965,
+      "tag": "0004_atomic_comment_moderation",
+      "breakpoints": true
     }
   ]
 }

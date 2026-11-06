@@ -565,6 +565,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      submit_moderated_comment: {
+        Args: {
+          p_body: string
+          p_matched_word?: string
+          p_movie_id: string
+          p_nickname: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"
