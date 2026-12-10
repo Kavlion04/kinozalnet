@@ -232,13 +232,14 @@ export function VideoPlayer({
   }, [isFullscreen, fsMode]);
 
   const retryPlayback = async () => {
+    const freshUrl = directVideo || (await refreshVideo()).data?.url;
+    const el = ref.current;
+    if (!el || !freshUrl) return;
+    const position = el.currentTime;
     setPlaybackError(null);
     setBuffering(true);
-    if (!directVideo) await refreshVideo();
-    const el = ref.current;
-    if (!el) return;
-    const position = el.currentTime;
     el.addEventListener("loadedmetadata", () => { if (position > 0) el.currentTime = position; }, { once: true });
+    el.src = freshUrl;
     el.load();
     void el.play().catch(() => setBuffering(false));
   };
@@ -289,12 +290,17 @@ export function VideoPlayer({
           lastTimeUpdate.current = now;
           setTime(e.currentTarget.currentTime);
         }}
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => {
+          setDuration(e.currentTarget.duration);
+          if (e.currentTarget.paused) setBuffering(false);
+        }}
+        onLoadedData={() => setBuffering(false)}
         onLoadStart={() => setBuffering(true)}
-        onWaiting={() => setBuffering(true)}
+        onWaiting={(e) => { if (!e.currentTarget.paused) setBuffering(true); }}
         onSeeking={() => setBuffering(true)}
         onCanPlay={() => setBuffering(false)}
         onPlaying={() => setBuffering(false)}
+        onEnded={(e) => { setPlaying(false); setBuffering(false); persist(e.currentTarget.currentTime, e.currentTarget.duration); }}
         onSeeked={() => setBuffering(false)}
         onError={(e) => {
           setBuffering(false);
@@ -320,7 +326,7 @@ export function VideoPlayer({
         </div>
       )}
 
-      {failure && <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/90 p-4 text-center text-foreground"><p className="max-w-md text-sm">{failure}</p><Button onClick={() => void retryPlayback()}><RotateCw className="size-4" />Qayta urinish</Button></div>}
+      {failure && <div role="alert" className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background/90 p-4 text-center text-foreground"><p className="max-w-md text-sm">{failure}</p><Button onClick={() => void retryPlayback()}><RotateCw className="size-4" />Qayta urinish</Button></div>}
 
       {resumeAt !== null && (
         <button
