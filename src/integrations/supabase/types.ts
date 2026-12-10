@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -20,6 +20,7 @@ export type Database = {
           id: string
           word: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -44,6 +45,7 @@ export type Database = {
           reviewed_by: string | null
           status: Database["public"]["Enums"]["report_status"]
         }
+        ComputedFields: never
         Insert: {
           comment_id: string
           created_at?: string
@@ -85,6 +87,7 @@ export type Database = {
           movie_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -117,6 +120,7 @@ export type Database = {
           status: Database["public"]["Enums"]["comment_status"]
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -167,6 +171,7 @@ export type Database = {
           title: string | null
           video_url: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           duration_minutes?: number | null
@@ -210,6 +215,7 @@ export type Database = {
           movie_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -239,6 +245,7 @@ export type Database = {
           name: string
           slug: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -275,6 +282,7 @@ export type Database = {
           video_url: string | null
           year: number | null
         }
+        ComputedFields: never
         Insert: {
           backdrop_url?: string | null
           cast_list?: string[]
@@ -328,6 +336,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -355,6 +364,7 @@ export type Database = {
           tag: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -380,6 +390,7 @@ export type Database = {
           pending_file_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           chat_id: number
           created_at?: string
@@ -400,6 +411,7 @@ export type Database = {
           created_at: string
           episode_id: string
         }
+        ComputedFields: never
         Insert: {
           chat_id: number
           created_at?: string
@@ -426,6 +438,7 @@ export type Database = {
           token: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           token: string
@@ -444,6 +457,7 @@ export type Database = {
           created_at: string
           movie_id: string
         }
+        ComputedFields: never
         Insert: {
           chat_id: number
           created_at?: string
@@ -473,6 +487,7 @@ export type Database = {
           id: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           chat_id: number
@@ -498,6 +513,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -523,6 +539,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed?: boolean
           created_at?: string
