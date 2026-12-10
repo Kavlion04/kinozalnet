@@ -43,6 +43,13 @@
       "when": 1793940787563,
       "tag": "0005_prevent_strike_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796884037305,
+      "tag": "0006_admin_comment_unblock",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,7 @@ import { getMediaUrl } from "@/lib/media.functions";
 import { saveProgress } from "@/lib/user-data.functions";
 import { useAuth } from "@/hooks/useAuth";
 import { useImageUrl } from "@/components/SafeImage";
+import { Button } from "@/components/ui/button";
 
 const fmt = (s: number) => {
   if (!Number.isFinite(s)) return "0:00";
@@ -65,6 +66,8 @@ export function VideoPlayer({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [buffering, setBuffering] = useState(true);
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const lastTimeUpdate = useRef(0);
   const hideTimer = useRef<number | null>(null);
 
   const pokeControls = useCallback(() => {
@@ -90,19 +93,30 @@ export function VideoPlayer({
     };
   }, []);
 
-  const { data: video } = useQuery({
+  const directVideo = /^https?:\/\//i.test(src) ? src : null;
+  const { data: signedVideo, error: urlError, refetch: refreshVideo } = useQuery({
     queryKey: ["media", src],
     queryFn: () => getMediaUrl({ data: { path: src } }),
+    enabled: !directVideo,
     staleTime: 1000 * 60 * 60,
+    refetchOnWindowFocus: false,
+    retry: 1,
   });
+  const video = directVideo ? { url: directVideo } : signedVideo;
   const { data: subs } = useQuery({
     queryKey: ["media", subtitles],
-    queryFn: () => getMediaUrl({ data: { path: subtitles! } }),
+    queryFn: () => subtitles ? getMediaUrl({ data: { path: subtitles } }) : Promise.resolve({ url: null }),
     enabled: !!subtitles,
     staleTime: 1000 * 60 * 60,
   });
 
   useEffect(() => {
+    setResumeAt(null);
+    setTime(0);
+    setDuration(0);
+    setPlaying(false);
+    setBuffering(true);
+    setPlaybackError(null);
     const saved = parseFloat(localStorage.getItem(key) || "0");
     if (Number.isFinite(saved) && saved > 15) setResumeAt(saved);
   }, [key]);
@@ -124,7 +138,7 @@ export function VideoPlayer({
     if (!el) return;
     const id = window.setInterval(() => {
       if (!el.paused && el.currentTime > 5) persist(el.currentTime, el.duration);
-    }, 5000);
+    }, 15000);
     const onLeave = () => persist(el.currentTime, el.duration);
     window.addEventListener("beforeunload", onLeave);
     return () => {
@@ -137,7 +151,7 @@ export function VideoPlayer({
   const toggle = () => {
     const el = ref.current;
     if (!el) return;
-    if (el.paused) void el.play();
+    if (el.paused) void el.play().catch(() => { setPlaybackError("Videoni boshlash imkoni bo‘lmadi. Qayta urinib ko‘ring."); setBuffering(false); });
     else el.pause();
   };
   const seek = (delta: number) => {
@@ -158,14 +172,6 @@ export function VideoPlayer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  if (video && !video.url) {
-    return (
-      <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-        Video hozircha mavjud emas.
-      </div>
-    );
-  }
 
   const exitFs = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -225,6 +231,19 @@ export function VideoPlayer({
     };
   }, [isFullscreen, fsMode]);
 
+  const retryPlayback = async () => {
+    setPlaybackError(null);
+    setBuffering(true);
+    if (!directVideo) await refreshVideo();
+    const el = ref.current;
+    if (!el) return;
+    const position = el.currentTime;
+    el.addEventListener("loadedmetadata", () => { if (position > 0) el.currentTime = position; }, { once: true });
+    el.load();
+    void el.play().catch(() => setBuffering(false));
+  };
+  const failure = playbackError || (urlError || (video && !video.url) ? "Video yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring." : null);
+
   return (
     <div>
       <div
@@ -264,7 +283,12 @@ export function VideoPlayer({
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          const now = performance.now();
+          if (now - lastTimeUpdate.current < 500) return;
+          lastTimeUpdate.current = now;
+          setTime(e.currentTarget.currentTime);
+        }}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onLoadStart={() => setBuffering(true)}
         onWaiting={() => setBuffering(true)}
@@ -272,6 +296,12 @@ export function VideoPlayer({
         onCanPlay={() => setBuffering(false)}
         onPlaying={() => setBuffering(false)}
         onSeeked={() => setBuffering(false)}
+        onError={(e) => {
+          setBuffering(false);
+          setPlaying(false);
+          const code = e.currentTarget.error?.code;
+          setPlaybackError(code === 3 || code === 4 ? "Video formati qurilmangizda ochilmadi. Admin MP4 (H.264/AAC) formatida yuklashi kerak." : "Video yuklanishi uzildi. Qayta urinib ko‘ring.");
+        }}
         crossOrigin="anonymous"
       >
         {subs?.url && (
@@ -279,7 +309,7 @@ export function VideoPlayer({
         )}
       </video>
 
-      {(buffering || !video) && (
+      {!failure && (buffering || !video) && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 pb-16">
           <div className="flex flex-col items-center gap-2 text-white">
             <LoaderCircle className="h-12 w-12 animate-spin text-primary" />
@@ -289,6 +319,8 @@ export function VideoPlayer({
           </div>
         </div>
       )}
+
+      {failure && <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/90 p-4 text-center text-foreground"><p className="max-w-md text-sm">{failure}</p><Button onClick={() => void retryPlayback()}><RotateCw className="size-4" />Qayta urinish</Button></div>}
 
       {resumeAt !== null && (
         <button
@@ -454,7 +486,7 @@ export function VideoPlayer({
         </div>
       </div>
     </div>
-      {(buffering || !video) && !playing && (
+      {!failure && (buffering || !video) && !playing && (
         <p className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
           <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-primary" />
           Kino yuklanishi 2 daqiqagacha vaqt talab etadi, iltimos ozroq kutib turing.

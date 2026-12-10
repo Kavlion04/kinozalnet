@@ -14,3 +14,5 @@
 - Router uses setupRouterSsrQueryIntegration so loader-fetched query data hydrates on the client (prevents hydration mismatches and duplicate fetches).
 - Comments must be submitted through authenticated moderation; a service-only transactional database function serializes each user's strikes, rejects violations, and writes notifications atomically to prevent bypasses and concurrent strike races.
 - Notification surfaces share a user-scoped query and foreground-only polling, so menu counts and alerts stay consistent without duplicating requests.
+- Comment unblocking forgives strikes without deleting history and shares the submission transaction lock; this prevents concurrent resets from bypassing moderation.
+- Video playback uses native byte-range loading, resolves storage references only when needed, and exposes retryable failures instead of endless buffering; source MP4s should be fast-start H.264/AAC for prompt playback.

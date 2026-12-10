@@ -82,6 +82,7 @@ export type Database = {
         Row: {
           body: string
           created_at: string
+          forgiven_at: string | null
           id: string
           matched_word: string
           movie_id: string | null
@@ -91,6 +92,7 @@ export type Database = {
         Insert: {
           body: string
           created_at?: string
+          forgiven_at?: string | null
           id?: string
           matched_word: string
           movie_id?: string | null
@@ -99,6 +101,7 @@ export type Database = {
         Update: {
           body?: string
           created_at?: string
+          forgiven_at?: string | null
           id?: string
           matched_word?: string
           movie_id?: string | null
@@ -592,6 +595,7 @@ export type Database = {
         }
         Returns: Json
       }
+      unblock_comment_user: { Args: { p_user_id: string }; Returns: Json }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

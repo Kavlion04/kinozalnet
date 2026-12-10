@@ -50,6 +50,7 @@ export const getMyCommentStatus = createServerFn({ method: "GET" })
     const { count, error } = await (context.supabase as any)
       .from("comment_strikes")
       .select("id", { count: "exact", head: true })
+      .is("forgiven_at", null)
       .eq("user_id", context.userId);
     if (error) throw new Error("Ogohlantirishlarni yuklab bo‘lmadi.");
     const strikes = count ?? 0;
@@ -134,6 +135,7 @@ export const listOffenders = createServerFn({ method: "GET" })
     const { data, error } = await sb
       .from("comment_strikes")
       .select("user_id, created_at")
+      .is("forgiven_at", null)
       .order("created_at", { ascending: false })
       .limit(1000);
     if (error) throw new Error("Ogohlantirishlarni yuklab bo‘lmadi.");
@@ -153,5 +155,15 @@ export const listOffenders = createServerFn({ method: "GET" })
       }
     }
     return [...map.values()];
+  });
+
+export const unblockCommentUser = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ user_id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const { error } = await context.supabase.rpc("unblock_comment_user", { p_user_id: data.user_id });
+    if (error) throw new Error("Blokdan chiqarib bo‘lmadi. Qayta urinib ko‘ring.");
+    return { ok: true as const };
   });
 

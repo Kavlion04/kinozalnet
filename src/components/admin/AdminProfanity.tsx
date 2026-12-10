@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, Trash2, ShieldAlert, Loader2 } from "lucide-react";
+import { Plus, Trash2, ShieldAlert, Loader2, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { addBannedWords, listBannedWords, listOffenders, removeBannedWord } from "@/lib/moderation.functions";
+import { addBannedWords, listBannedWords, listOffenders, removeBannedWord, unblockCommentUser } from "@/lib/moderation.functions";
 
 export function AdminProfanity() {
   const qc = useQueryClient();
@@ -11,6 +12,7 @@ export function AdminProfanity() {
   const offendersFn = useServerFn(listOffenders);
   const add = useServerFn(addBannedWords);
   const remove = useServerFn(removeBannedWord);
+  const unblock = useServerFn(unblockCommentUser);
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const words = useQuery({ queryKey: ["banned-words"], queryFn: () => list({}) });
@@ -23,7 +25,16 @@ export function AdminProfanity() {
     mutationFn: (id: string) => remove({ data: { id } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["banned-words"] }),
   });
-  const error = words.error || offenders.error || addMutation.error || deleteMutation.error;
+  const unblockMutation = useMutation({
+    mutationFn: (user_id: string) => unblock({ data: { user_id } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["comment-offenders"] });
+      qc.invalidateQueries({ queryKey: ["comment-status"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+      toast.success("Izoh yozish qayta ochildi");
+    },
+  });
+  const error = words.error || offenders.error || addMutation.error || deleteMutation.error || unblockMutation.error;
   return <section className="space-y-8">
     <header className="flex items-center gap-3"><ShieldAlert className="size-6 text-destructive" /><h2 className="text-2xl">Haqorat</h2></header>
     {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
@@ -45,7 +56,7 @@ export function AdminProfanity() {
     <div>
       <h3 className="mb-4 text-xl">Ogohlantirilgan foydalanuvchilar</h3>
       {offenders.isPending ? <Loader2 className="size-5 animate-spin" /> : !offenders.data?.length ? <p className="text-sm text-muted-foreground">Haqorat holatlari yo‘q.</p> : <ul className="divide-y divide-border">
-        {offenders.data.map((o) => <li key={o.user_id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-medium">{o.name || "Foydalanuvchi"}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(o.last).toLocaleString("uz-UZ")}</p></div><span className={`rounded-md px-3 py-1 text-sm ${o.strikes >= 3 ? "bg-destructive/10 text-destructive" : "bg-secondary text-foreground"}`}>{o.strikes >= 3 ? "Izoh yozish bloklangan" : "Ogohlantirish"} · {o.strikes}/3</span></li>)}
+        {offenders.data.map((o) => <li key={o.user_id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-medium">{o.name || "Foydalanuvchi"}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(o.last).toLocaleString("uz-UZ")}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-md px-3 py-1 text-sm ${o.strikes >= 3 ? "bg-destructive/10 text-destructive" : "bg-secondary text-foreground"}`}>{o.strikes >= 3 ? "Izoh yozish bloklangan" : "Ogohlantirish"} · {o.strikes}/3</span><Button variant="outline" disabled={unblockMutation.isPending} onClick={() => { if (window.confirm(`${o.name || "Foydalanuvchi"} uchun ogohlantirishlar bekor qilinsinmi?`)) unblockMutation.mutate(o.user_id); }}><ShieldCheck />{unblockMutation.isPending && unblockMutation.variables === o.user_id ? "Ochilyapti..." : o.strikes >= 3 ? "Blokdan chiqarish" : "Ogohlantirishni bekor qilish"}</Button></div></li>)}
       </ul>}
     </div>
   </section>;

@@ -22,7 +22,7 @@ export function Comments({ movieId }: { movieId: string }) {
   const [error, setError] = useState<string | null>(null);
   const { hidden, hide } = useHiddenComments();
   const { user } = useAuth();
-  const status = useQuery({ queryKey: ["comment-status", user?.id], queryFn: () => statusFn({}), enabled: !!user });
+  const status = useQuery({ queryKey: ["comment-status", user?.id], queryFn: () => statusFn({}), enabled: !!user, refetchInterval: 15_000, refetchIntervalInBackground: false });
   const profileFn = useServerFn(getMyProfile);
   const { data: profile } = useQuery({
     queryKey: ["my-profile", user?.id],
